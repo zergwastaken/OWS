@@ -1,0 +1,1080 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OWS - Puyo Puyo Versus</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    /* ----------------------------------------------------
+       Puyo Puyo Specific Dual-Arena & Canvas Styles
+       ---------------------------------------------------- */
+    .puyo-main-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      width: 100%;
+      user-select: none;
+      touch-action: none;
+      position: relative;
+    }
+
+    .arenas-wrapper {
+      display: flex;
+      gap: 20px;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+    }
+
+    .puyo-board-column {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .player-board-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      padding: 4px 8px;
+      background: var(--bg-component);
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+
+    .incoming-garbage-bar {
+      width: 100%;
+      height: 12px;
+      background: #1a1a1a;
+      border: 1px solid #444;
+      border-radius: 4px;
+      overflow: hidden;
+      display: flex;
+      gap: 2px;
+      padding: 1px;
+    }
+
+    .garbage-pip {
+      flex: 1;
+      height: 100%;
+      background: #ff4757;
+      border-radius: 2px;
+      box-shadow: 0 0 4px #ff4757;
+      animation: pulse 0.8s infinite alternate;
+    }
+
+    @keyframes pulse {
+      from { opacity: 0.6; }
+      to { opacity: 1; }
+    }
+
+    .canvas-stage {
+      position: relative;
+      background: #101216;
+      border: 4px solid var(--bg-component);
+      border-radius: 8px;
+      box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.8), 0 8px 24px rgba(0, 0, 0, 0.5);
+      line-height: 0;
+      overflow: hidden;
+    }
+
+    .puyo-canvas {
+      display: block;
+      width: clamp(160px, 34vh, 230px);
+      aspect-ratio: 6 / 12;
+      background: #0c0d10;
+    }
+
+    .single-mode-active .p2-board-column,
+    .single-mode-active .vs-divider {
+      display: none !important;
+    }
+
+    .vs-divider {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .vs-pill {
+      background: var(--accent-orange);
+      color: #fff;
+      font-weight: 800;
+      font-size: 0.95rem;
+      padding: 6px 12px;
+      border-radius: 20px;
+      box-shadow: 0 0 12px rgba(243, 156, 18, 0.4);
+    }
+
+    /* Modal Overlay (Knockout / Game Over) */
+    .puyo-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(15, 15, 15, 0.9);
+      backdrop-filter: blur(5px);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      gap: 14px;
+      text-align: center;
+      padding: 20px;
+    }
+
+    .puyo-overlay.active {
+      display: flex;
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .puyo-overlay h2 {
+      font-size: 2.2rem;
+      font-weight: 800;
+      margin: 0;
+    }
+
+    .puyo-overlay p {
+      color: var(--text-muted);
+      font-size: 1rem;
+    }
+
+    /* Guidelines / Helper styling */
+    .guidelines-box {
+      background: var(--bg-component);
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      line-height: 1.4;
+      box-shadow: var(--shadow-subtle);
+      border-left: 3px solid var(--primary-color);
+    }
+
+    .key-hint {
+      display: inline-block;
+      padding: 2px 5px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 4px;
+      font-size: 0.72rem;
+      font-family: monospace;
+      color: #fff;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 0;
+      font-size: 0.85rem;
+    }
+
+    .stat-val {
+      font-weight: bold;
+      font-family: 'Courier New', Courier, monospace;
+    }
+
+    .log-stream {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 130px;
+      overflow-y: auto;
+      font-size: 0.76rem;
+      margin-top: 8px;
+      padding-right: 4px;
+    }
+
+    .log-entry {
+      background: rgba(0, 0, 0, 0.25);
+      padding: 4px 6px;
+      border-radius: 4px;
+      border-left: 2px solid var(--primary-color);
+      color: var(--text-main);
+    }
+
+    @media (max-width: 900px) {
+      .arenas-wrapper {
+        flex-direction: column;
+        gap: 14px;
+      }
+      .vs-divider {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Navigation injected via shared script -->
+  <script src="/nav.js" defer></script>
+  <div id="nav-placeholder"></div>
+
+
+  <div class="split-layout">
+    <!-- LEFT PANEL: Controls, Score, Settings & Guidelines -->
+    <aside class="side-panel">
+      <h1>Puyo Puyo</h1>
+
+      <div class="status-box" id="statusBox">2-Player Battle Ready</div>
+
+      <!-- Match Score / Win Counters -->
+      <div class="timers-container">
+        <div id="p1ScoreCard" class="timer active-timer">
+          <span class="timer-label" id="p1CardLabel">P1 Wins</span>
+          <span class="time-text" id="p1ScoreVal">0</span>
+        </div>
+        <div id="p2ScoreCard" class="timer">
+          <span class="timer-label" id="p2CardLabel">P2 Wins</span>
+          <span class="time-text" id="p2ScoreVal">0</span>
+        </div>
+      </div>
+
+      <!-- Match Settings -->
+      <div class="setup-box">
+        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <label for="gameMode">Game Mode:</label>
+          <select id="gameMode">
+            <option value="versus" selected>2 Players (Battle)</option>
+            <option value="solo">Solo Endless</option>
+          </select>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <label for="chainRule">Color Set:</label>
+          <select id="colorSetting">
+            <option value="3">3 Colors (Casual)</option>
+            <option value="4" selected>4 Colors (Standard)</option>
+            <option value="5">5 Colors (Expert)</option>
+          </select>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <label for="speedSetting">Drop Speed:</label>
+          <select id="speedSetting">
+            <option value="slow">Slow</option>
+            <option value="normal" selected>Normal</option>
+            <option value="fast">Brisk</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Guidelines Box -->
+      <div class="guidelines-box" id="guidelinesBox">
+        <div id="vsHelp">
+          <strong style="color:#00d8f6;">Player 1 (Left Arena):</strong>
+          <ul style="margin: 4px 0 8px 14px; color: var(--text-muted);">
+            <li><span class="key-hint">A</span> / <span class="key-hint">D</span> : Move Left / Right</li>
+            <li><span class="key-hint">W</span> : Rotate Pair</li>
+            <li><span class="key-hint">S</span> : Fast Drop</li>
+            <li><span class="key-hint">Space</span> : Hard Drop</li>
+          </ul>
+          <strong style="color:#ff8a00;">Player 2 (Right Arena):</strong>
+          <ul style="margin: 4px 0 8px 14px; color: var(--text-muted);">
+            <li><span class="key-hint">◄</span> / <span class="key-hint">►</span> : Move Left / Right</li>
+            <li><span class="key-hint">▲</span> : Rotate Pair</li>
+            <li><span class="key-hint">▼</span> : Fast Drop</li>
+            <li><span class="key-hint">Enter</span> : Hard Drop</li>
+          </ul>
+          <p style="font-size:0.75rem; color:#bbb; margin-top:4px;">
+            Connect <strong>4+ matching blobs</strong> to pop them! Combos and chain reactions dump nuisance garbage beans on your opponent!
+          </p>
+        </div>
+        <div id="soloHelp" style="display:none;">
+          <strong>Solo Controls:</strong>
+          <ul style="margin: 4px 0 0 14px; color: var(--text-muted);">
+            <li><span class="key-hint">◄</span> <span class="key-hint">►</span> / <span class="key-hint">A</span> <span class="key-hint">D</span> : Move</li>
+            <li><span class="key-hint">▲</span> / <span class="key-hint">W</span> : Rotate</li>
+            <li><span class="key-hint">▼</span> / <span class="key-hint">S</span> : Soft Drop</li>
+            <li><span class="key-hint">Space</span> / <span class="key-hint">Enter</span> : Hard Drop</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <button id="pauseBtn">Pause</button>
+      <button id="undoBtn">Reset Wins</button>
+      <button id="resetBtn">New Match</button>
+    </aside>
+
+    <!-- CENTER & RIGHT: Board Container + Material / Stats Panel -->
+    <div class="board-and-material">
+      <main class="game-container" style="background: #000; width: auto !important;">
+        <div class="puyo-main-container" id="puyoContainer">
+
+          <div class="arenas-wrapper">
+            <!-- Player 1 Board -->
+            <div class="puyo-board-column">
+              <div class="player-board-header">
+                <span style="color:#00d8f6;">Player 1</span>
+                <span id="p1Score">0 pts</span>
+              </div>
+              <div class="incoming-garbage-bar" id="p1GarbageBar" title="Incoming Garbage"></div>
+              <div class="canvas-stage">
+                <canvas id="p1Canvas" class="puyo-canvas" width="180" height="360"></canvas>
+              </div>
+            </div>
+
+            <!-- Versus Center Divider -->
+            <div class="vs-divider">
+              <div class="vs-pill">VS</div>
+            </div>
+
+            <!-- Player 2 Board -->
+            <div class="puyo-board-column p2-board-column">
+              <div class="player-board-header">
+                <span style="color:#ff8a00;">Player 2</span>
+                <span id="p2Score">0 pts</span>
+              </div>
+              <div class="incoming-garbage-bar" id="p2GarbageBar" title="Incoming Garbage"></div>
+              <div class="canvas-stage">
+                <canvas id="p2Canvas" class="puyo-canvas" width="180" height="360"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Victory / Knockout Modal Overlay -->
+          <div class="puyo-overlay" id="puyoOverlay">
+            <h2 id="overlayTitle">Player 1 Wins!</h2>
+            <p id="overlayMessage">Opponent's board topped out at column 3.</p>
+            <button id="overlayRestartBtn">Play Again</button>
+          </div>
+        </div>
+      </main>
+
+      <!-- Right Meta / Material Panel -->
+      <aside class="material-panel">
+        <h2>Battle Stats</h2>
+        <div class="material-status" id="matchBadge">Active Round</div>
+
+        <div class="captured-section">
+          <h3 style="color:#00d8f6;">Player 1</h3>
+          <div class="stat-row"><span>Max Chain:</span><span class="stat-val" id="p1MaxChain">0</span></div>
+          <div class="stat-row"><span>Puyos Popped:</span><span class="stat-val" id="p1Popped">0</span></div>
+          <div class="stat-row"><span>Garbage Sent:</span><span class="stat-val" id="p1Sent">0</span></div>
+        </div>
+
+        <div class="captured-section p2-board-column">
+          <h3 style="color:#ff8a00;">Player 2</h3>
+          <div class="stat-row"><span>Max Chain:</span><span class="stat-val" id="p2MaxChain">0</span></div>
+          <div class="stat-row"><span>Puyos Popped:</span><span class="stat-val" id="p2Popped">0</span></div>
+          <div class="stat-row"><span>Garbage Sent:</span><span class="stat-val" id="p2Sent">0</span></div>
+        </div>
+
+        <div class="captured-section">
+          <h3>Activity Feed</h3>
+          <div class="log-stream" id="logStream"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    /* ====================================================
+       Puyo Puyo Core Versus Engine with Chain Reactions
+       ==================================================== */
+    const COLS = 6;
+    const ROWS = 12;
+    const CELL_SIZE = 30; // 180x360 canvas resolution
+
+    // Color pallete & cute cute face specs
+    const PUYO_COLORS = {
+      1: { fill: '#e74c3c', border: '#c0392b', eye: '#fff' }, // Red
+      2: { fill: '#2ecc71', border: '#27ae60', eye: '#fff' }, // Green
+      3: { fill: '#3498db', border: '#2980b9', eye: '#fff' }, // Blue
+      4: { fill: '#f1c40f', border: '#d4ac0d', eye: '#fff' }, // Yellow
+      5: { fill: '#9b59b6', border: '#8e44ad', eye: '#fff' }, // Purple
+      9: { fill: '#7f8c8d', border: '#576574', eye: '#bdc3c7' } // Garbage
+    };
+
+    let p1Wins = 0;
+    let p2Wins = 0;
+    let isGameOver = false;
+    let isPaused = false;
+    let lastTime = 0;
+    let animId = null;
+
+    class PuyoPlayer {
+      constructor(id, canvasId, isP2 = false) {
+        this.id = id;
+        this.canvas = document.getElementById(canvasId);
+        this.ctx = this.canvas.getContext('2d');
+        this.isP2 = isP2;
+        this.opponent = null;
+        this.reset();
+      }
+
+      reset() {
+        this.grid = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+        this.currentPair = null; // { pivot: {c, r, col}, sub: {c, r, col}, rot: 0 }
+        this.nextPair = null;
+        this.score = 0;
+        this.popped = 0;
+        this.maxChain = 0;
+        this.garbageSent = 0;
+        this.incomingGarbage = 0;
+        this.dropTimer = 0;
+        this.chainStep = 0;
+        this.isResolving = false;
+        this.resolveTimer = 0;
+      }
+
+      spawnPair(availableColors) {
+        // Top out check: Col 2 (0-indexed col 2 is traditional Puyo choke point)
+        if (this.grid[1][2] !== 0) {
+          triggerKnockout(this.id === 1 ? 2 : 1, `Player ${this.id}'s choke point topped out!`);
+          return;
+        }
+
+        const getRandomColor = () => Math.floor(Math.random() * availableColors) + 1;
+        const color1 = this.nextPair ? this.nextPair.c1 : getRandomColor();
+        const color2 = this.nextPair ? this.nextPair.c2 : getRandomColor();
+        this.nextPair = { c1: getRandomColor(), c2: getRandomColor() };
+
+        // Pair spawns at col 2, row 1 (pivot) and row 0 (satellite above)
+        this.currentPair = {
+          pivot: { c: 2, r: 1, color: color1 },
+          sub: { c: 2, r: 0, color: color2 },
+          rot: 0 // 0: up, 1: right, 2: down, 3: left
+        };
+
+        if (this.grid[1][2] !== 0) {
+          triggerKnockout(this.id === 1 ? 2 : 1, `Player ${this.id} topped out!`);
+        }
+      }
+
+      move(dc) {
+        if (!this.currentPair || this.isResolving || isGameOver || isPaused) return;
+        const { pivot, sub } = this.currentPair;
+        const newPC = pivot.c + dc;
+        const newSC = sub.c + dc;
+
+        if (this.canOccupy(newPC, pivot.r) && this.canOccupy(newSC, sub.r)) {
+          pivot.c = newPC;
+          sub.c = newSC;
+          playTone(280, 'sine', 0.03, 0.02);
+        }
+      }
+
+      rotate() {
+        if (!this.currentPair || this.isResolving || isGameOver || isPaused) return;
+        const { pivot, sub, rot } = this.currentPair;
+        const nextRot = (rot + 1) % 4;
+        let dC = 0;
+        let dR = 0;
+
+        if (nextRot === 0) { dC = 0; dR = -1; }
+        else if (nextRot === 1) { dC = 1; dR = 0; }
+        else if (nextRot === 2) { dC = 0; dR = 1; }
+        else if (nextRot === 3) { dC = -1; dR = 0; }
+
+        let targetC = pivot.c + dC;
+        let targetR = pivot.r + dR;
+
+        // Wall kick attempt
+        if (!this.canOccupy(targetC, targetR)) {
+          if (targetC < 0 && this.canOccupy(pivot.c + 1, pivot.r)) {
+            pivot.c++;
+            targetC++;
+          } else if (targetC >= COLS && this.canOccupy(pivot.c - 1, pivot.r)) {
+            pivot.c--;
+            targetC--;
+          }
+        }
+
+        if (this.canOccupy(targetC, targetR)) {
+          sub.c = targetC;
+          sub.r = targetR;
+          this.currentPair.rot = nextRot;
+          playTone(360, 'triangle', 0.04, 0.03);
+        }
+      }
+
+      softDrop() {
+        if (!this.currentPair || this.isResolving || isGameOver || isPaused) return;
+        if (this.canPairFall()) {
+          this.currentPair.pivot.r++;
+          this.currentPair.sub.r++;
+          this.score += 1;
+        } else {
+          this.lockPair();
+        }
+      }
+
+      hardDrop() {
+        if (!this.currentPair || this.isResolving || isGameOver || isPaused) return;
+        let drops = 0;
+        while (this.canPairFall()) {
+          this.currentPair.pivot.r++;
+          this.currentPair.sub.r++;
+          drops++;
+        }
+        this.score += drops * 2;
+        playTone(520, 'square', 0.07, 0.04);
+        this.lockPair();
+      }
+
+      canOccupy(c, r) {
+        if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return false;
+        return this.grid[r][c] === 0;
+      }
+
+      canPairFall() {
+        const { pivot, sub } = this.currentPair;
+        const nextPR = pivot.r + 1;
+        const nextSR = sub.r + 1;
+
+        if (nextPR >= ROWS || (nextPR >= 0 && this.grid[nextPR][pivot.c] !== 0 && !(pivot.c === sub.c && nextPR === sub.r))) {
+          return false;
+        }
+        if (nextSR >= ROWS || (nextSR >= 0 && this.grid[nextSR][sub.c] !== 0 && !(sub.c === pivot.c && nextSR === pivot.r))) {
+          return false;
+        }
+        return true;
+      }
+
+      lockPair() {
+        const { pivot, sub } = this.currentPair;
+        if (pivot.r >= 0 && pivot.r < ROWS) this.grid[pivot.r][pivot.c] = pivot.color;
+        if (sub.r >= 0 && sub.r < ROWS) this.grid[sub.r][sub.c] = sub.color;
+        this.currentPair = null;
+        this.isResolving = true;
+        this.chainStep = 0;
+        this.applyGravity();
+      }
+
+      applyGravity() {
+        let moved = false;
+        for (let c = 0; c < COLS; c++) {
+          for (let r = ROWS - 2; r >= 0; r--) {
+            if (this.grid[r][c] !== 0 && this.grid[r + 1][c] === 0) {
+              let targetR = r;
+              while (targetR + 1 < ROWS && this.grid[targetR + 1][c] === 0) {
+                targetR++;
+              }
+              this.grid[targetR][c] = this.grid[r][c];
+              this.grid[r][c] = 0;
+              moved = true;
+            }
+          }
+        }
+        return moved;
+      }
+
+      checkMatches() {
+        const visited = Array.from({ length: ROWS }, () => Array(COLS).fill(false));
+        const toPop = [];
+
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const color = this.grid[r][c];
+            if (color > 0 && color !== 9 && !visited[r][c]) {
+              const cluster = [];
+              const queue = [{ r, c }];
+              visited[r][c] = true;
+
+              while (queue.length > 0) {
+                const curr = queue.shift();
+                cluster.push(curr);
+
+                const dirs = [{ r: 0, c: 1 }, { r: 0, c: -1 }, { r: 1, c: 0 }, { r: -1, c: 0 }];
+                for (const d of dirs) {
+                  const nr = curr.r + d.r;
+                  const nc = curr.c + d.c;
+                  if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+                    if (!visited[nr][nc] && this.grid[nr][nc] === color) {
+                      visited[nr][nc] = true;
+                      queue.push({ r: nr, c: nc });
+                    }
+                  }
+                }
+              }
+
+              if (cluster.length >= 4) {
+                toPop.push(...cluster);
+              }
+            }
+          }
+        }
+
+        // Also pop neighboring nuisance garbage beans
+        if (toPop.length > 0) {
+          const garbageNeighbors = new Set();
+          toPop.forEach(pt => {
+            const dirs = [{ r: 0, c: 1 }, { r: 0, c: -1 }, { r: 1, c: 0 }, { r: -1, c: 0 }];
+            dirs.forEach(d => {
+              const gr = pt.r + d.r;
+              const gc = pt.c + d.c;
+              if (gr >= 0 && gr < ROWS && gc >= 0 && gc < COLS && this.grid[gr][gc] === 9) {
+                garbageNeighbors.add(`${gr},${gc}`);
+              }
+            });
+          });
+
+          garbageNeighbors.forEach(coord => {
+            const [gr, gc] = coord.split(',').map(Number);
+            toPop.push({ r: gr, c: gc });
+          });
+        }
+
+        return toPop;
+      }
+
+      stepResolve() {
+        this.applyGravity();
+        const matches = this.checkMatches();
+
+        if (matches.length > 0) {
+          this.chainStep++;
+          if (this.chainStep > this.maxChain) this.maxChain = this.chainStep;
+          this.popped += matches.length;
+
+          // Clear matched blobs
+          matches.forEach(pt => {
+            this.grid[pt.r][pt.c] = 0;
+          });
+
+          // Puyo scoring & garbage formula
+          const chainMultiplier = Math.pow(2, this.chainStep - 1);
+          const earned = matches.length * 10 * chainMultiplier;
+          this.score += earned;
+
+          // Versus Attack: Send garbage to opponent
+          if (this.opponent) {
+            const garbageToSend = Math.floor(matches.length / 4) + (this.chainStep - 1) * 3;
+            if (garbageToSend > 0) {
+              this.opponent.queueGarbage(garbageToSend);
+              this.garbageSent += garbageToSend;
+              logAction(`P${this.id} triggered Chain x${this.chainStep}! Sent ${garbageToSend} garbage beans!`);
+            }
+          }
+
+          playTone(400 + this.chainStep * 80, 'triangle', 0.14, 0.05);
+          updateUI();
+          return true; // Keep resolving cascade
+        } else {
+          // Cascade finished: receive pending incoming garbage
+          if (this.incomingGarbage > 0) {
+            this.dropGarbage();
+          }
+          this.isResolving = false;
+          this.chainStep = 0;
+          this.spawnPair(parseInt(document.getElementById('colorSetting').value, 10));
+          return false;
+        }
+      }
+
+      queueGarbage(amount) {
+        this.incomingGarbage += amount;
+        updateUI();
+      }
+
+      dropGarbage() {
+        const toDrop = Math.min(this.incomingGarbage, 18);
+        this.incomingGarbage -= toDrop;
+
+        let dropped = 0;
+        for (let r = 0; r < 3 && dropped < toDrop; r++) {
+          for (let c = 0; c < COLS && dropped < toDrop; c++) {
+            if (this.grid[r][c] === 0) {
+              this.grid[r][c] = 9; // Garbage ID
+              dropped++;
+            }
+          }
+        }
+        this.applyGravity();
+        playTone(180, 'sawtooth', 0.15, 0.05);
+      }
+
+      update(delta, interval) {
+        if (isGameOver || isPaused) return;
+
+        if (this.isResolving) {
+          this.resolveTimer += delta;
+          if (this.resolveTimer > 250) {
+            this.resolveTimer = 0;
+            this.stepResolve();
+          }
+        } else if (this.currentPair) {
+          this.dropTimer += delta;
+          if (this.dropTimer > interval) {
+            this.dropTimer = 0;
+            if (this.canPairFall()) {
+              this.currentPair.pivot.r++;
+              this.currentPair.sub.r++;
+            } else {
+              this.lockPair();
+            }
+          }
+        }
+      }
+
+      render() {
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+        // Grid lines
+        this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
+        this.ctx.lineWidth = 1;
+        for (let c = 0; c <= COLS; c++) {
+          this.ctx.beginPath();
+          this.ctx.moveTo(c * CELL_SIZE, 0);
+          this.ctx.lineTo(c * CELL_SIZE, this.canvas.height);
+          this.ctx.stroke();
+        }
+        for (let r = 0; r <= ROWS; r++) {
+          this.ctx.beginPath();
+          this.ctx.moveTo(0, r * CELL_SIZE);
+          this.ctx.lineTo(this.canvas.width, r * CELL_SIZE);
+          this.ctx.stroke();
+        }
+
+        // Choke indicator cross at Col 2 Row 1
+        this.ctx.strokeStyle = 'rgba(255, 71, 87, 0.35)';
+        this.ctx.lineWidth = 2;
+        this.ctx.beginPath();
+        this.ctx.moveTo(2 * CELL_SIZE + 6, 1 * CELL_SIZE + 6);
+        this.ctx.lineTo(3 * CELL_SIZE - 6, 2 * CELL_SIZE - 6);
+        this.ctx.moveTo(3 * CELL_SIZE - 6, 1 * CELL_SIZE + 6);
+        this.ctx.lineTo(2 * CELL_SIZE + 6, 2 * CELL_SIZE - 6);
+        this.ctx.stroke();
+
+        // Render fixed Puyos in matrix
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            if (this.grid[r][c] !== 0) {
+              drawPuyoBlob(this.ctx, c * CELL_SIZE, r * CELL_SIZE, this.grid[r][c]);
+            }
+          }
+        }
+
+        // Render active falling pair
+        if (this.currentPair) {
+          const { pivot, sub } = this.currentPair;
+          if (pivot.r >= 0) drawPuyoBlob(this.ctx, pivot.c * CELL_SIZE, pivot.r * CELL_SIZE, pivot.color);
+          if (sub.r >= 0) drawPuyoBlob(this.ctx, sub.c * CELL_SIZE, sub.r * CELL_SIZE, sub.color);
+
+          // Connector line between pair
+          this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+          this.ctx.lineWidth = 3;
+          this.ctx.beginPath();
+          this.ctx.moveTo(pivot.c * CELL_SIZE + CELL_SIZE / 2, pivot.r * CELL_SIZE + CELL_SIZE / 2);
+          this.ctx.lineTo(sub.c * CELL_SIZE + CELL_SIZE / 2, sub.r * CELL_SIZE + CELL_SIZE / 2);
+          this.ctx.stroke();
+        }
+      }
+    }
+
+    // Blob drawing with cute eyes and squishy highlights
+    function drawPuyoBlob(ctx, x, y, colorId) {
+      const puyo = PUYO_COLORS[colorId] || PUYO_COLORS[1];
+      const cx = x + CELL_SIZE / 2;
+      const cy = y + CELL_SIZE / 2;
+      const r = CELL_SIZE * 0.44;
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.4)';
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetY = 2;
+
+      // Puyo body
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = puyo.fill;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = puyo.border;
+      ctx.stroke();
+      ctx.restore();
+
+      // Top glossy highlight
+      ctx.beginPath();
+      ctx.ellipse(cx - r * 0.3, cy - r * 0.35, r * 0.35, r * 0.18, -Math.PI / 4, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+      ctx.fill();
+
+      // Cute Eyes
+      if (colorId !== 9) {
+        // Normal Puyo eyes
+        const eyeOffset = r * 0.35;
+        const eyeY = cy - r * 0.05;
+
+        // Left Eye
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.ellipse(cx - eyeOffset, eyeY, 3.5, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#111';
+        ctx.beginPath();
+        ctx.arc(cx - eyeOffset + 0.8, eyeY, 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Right Eye
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.ellipse(cx + eyeOffset, eyeY, 3.5, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#111';
+        ctx.beginPath();
+        ctx.arc(cx + eyeOffset + 0.8, eyeY, 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Garbage Nuisance Bean (crossed eyes)
+        ctx.strokeStyle = '#2d3436';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - 7, cy - 3); ctx.lineTo(cx - 2, cy + 3);
+        ctx.moveTo(cx - 2, cy - 3); ctx.lineTo(cx - 7, cy + 3);
+        ctx.moveTo(cx + 2, cy - 3); ctx.lineTo(cx + 7, cy + 3);
+        ctx.moveTo(cx + 7, cy - 3); ctx.lineTo(cx + 2, cy + 3);
+        ctx.stroke();
+      }
+    }
+
+    // Audio Synthesizer
+    function playTone(freq, type = 'sine', duration = 0.08, gainVal = 0.04) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const audioCtx = new AudioCtx();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    const p1 = new PuyoPlayer(1, 'p1Canvas', false);
+    const p2 = new PuyoPlayer(2, 'p2Canvas', true);
+    p1.opponent = p2;
+    p2.opponent = p1;
+
+    function getDropInterval() {
+      const speed = document.getElementById('speedSetting').value;
+      if (speed === 'slow') return 650;
+      if (speed === 'fast') return 320;
+      return 480;
+    }
+
+    function initGame() {
+      const mode = document.getElementById('gameMode').value;
+      const colors = parseInt(document.getElementById('colorSetting').value, 10);
+      isGameOver = false;
+      isPaused = false;
+      document.getElementById('puyoOverlay').classList.remove('active');
+      document.getElementById('pauseBtn').textContent = 'Pause';
+
+      p1.reset();
+      p2.reset();
+
+      if (mode === 'solo') {
+        document.getElementById('puyoContainer').classList.add('single-mode-active');
+        document.getElementById('vsHelp').style.display = 'none';
+        document.getElementById('soloHelp').style.display = 'block';
+        document.getElementById('p1CardLabel').textContent = 'Score';
+        document.getElementById('p2CardLabel').textContent = 'Puyos Popped';
+        document.getElementById('statusBox').textContent = 'Solo Endless Puyo';
+        document.getElementById('matchBadge').textContent = 'Solo Run';
+        p1.opponent = null;
+      } else {
+        document.getElementById('puyoContainer').classList.remove('single-mode-active');
+        document.getElementById('vsHelp').style.display = 'block';
+        document.getElementById('soloHelp').style.display = 'none';
+        document.getElementById('p1CardLabel').textContent = 'P1 Wins';
+        document.getElementById('p2CardLabel').textContent = 'P2 Wins';
+        document.getElementById('statusBox').textContent = '2-Player Battle Ready';
+        document.getElementById('matchBadge').textContent = 'Active Round';
+        p1.opponent = p2;
+        p2.opponent = p1;
+        p2.spawnPair(colors);
+      }
+
+      p1.spawnPair(colors);
+      updateUI();
+      logAction('New match initialized.');
+
+      if (animId) cancelAnimationFrame(animId);
+      lastTime = performance.now();
+      animId = requestAnimationFrame(gameLoop);
+    }
+
+    function gameLoop(now) {
+      if (isGameOver) return;
+      const delta = now - lastTime;
+      lastTime = now;
+
+      const interval = getDropInterval();
+      p1.update(delta, interval);
+      p1.render();
+
+      if (document.getElementById('gameMode').value === 'versus') {
+        p2.update(delta, interval);
+        p2.render();
+      }
+
+      animId = requestAnimationFrame(gameLoop);
+    }
+
+    function triggerKnockout(winnerId, reason) {
+      isGameOver = true;
+      playTone(winnerId === 1 ? 520 : 440, 'square', 0.4, 0.06);
+
+      const mode = document.getElementById('gameMode').value;
+      if (mode === 'solo') {
+        document.getElementById('overlayTitle').textContent = 'Game Over';
+        document.getElementById('overlayMessage').textContent = `Final Score: ${p1.score} • Puyos Popped: ${p1.popped}`;
+        document.getElementById('statusBox').textContent = 'Run Over';
+      } else {
+        if (winnerId === 1) p1Wins++;
+        else p2Wins++;
+
+        document.getElementById('overlayTitle').textContent = `Player ${winnerId} Victorious!`;
+        document.getElementById('overlayMessage').textContent = reason;
+        document.getElementById('statusBox').textContent = `Round Awarded to P${winnerId}`;
+      }
+
+      document.getElementById('puyoOverlay').classList.add('active');
+      document.getElementById('matchBadge').textContent = 'Round Finished';
+      updateUI();
+      logAction(`Match End: ${reason}`);
+    }
+
+    function togglePause() {
+      if (isGameOver) return;
+      isPaused = !isPaused;
+      document.getElementById('pauseBtn').textContent = isPaused ? 'Resume' : 'Pause';
+      document.getElementById('statusBox').textContent = isPaused ? 'Match Paused' : 'Battle Ongoing';
+      logAction(isPaused ? 'Match paused.' : 'Match resumed.');
+    }
+
+    function updateUI() {
+      const mode = document.getElementById('gameMode').value;
+      if (mode === 'versus') {
+        document.getElementById('p1ScoreVal').textContent = p1Wins;
+        document.getElementById('p2ScoreVal').textContent = p2Wins;
+        document.getElementById('p1Score').textContent = `${p1.score} pts`;
+        document.getElementById('p2Score').textContent = `${p2.score} pts`;
+        document.getElementById('p1MaxChain').textContent = `x${p1.maxChain}`;
+        document.getElementById('p1Popped').textContent = p1.popped;
+        document.getElementById('p1Sent').textContent = p1.garbageSent;
+        document.getElementById('p2MaxChain').textContent = `x${p2.maxChain}`;
+        document.getElementById('p2Popped').textContent = p2.popped;
+        document.getElementById('p2Sent').textContent = p2.garbageSent;
+
+        // Render garbage bars
+        renderGarbageBar('p1GarbageBar', p1.incomingGarbage);
+        renderGarbageBar('p2GarbageBar', p2.incomingGarbage);
+      } else {
+        document.getElementById('p1ScoreVal').textContent = p1.score;
+        document.getElementById('p2ScoreVal').textContent = p1.popped;
+        document.getElementById('p1Score').textContent = `${p1.score} pts`;
+        document.getElementById('p1MaxChain').textContent = `x${p1.maxChain}`;
+        document.getElementById('p1Popped').textContent = p1.popped;
+        document.getElementById('p1Sent').textContent = '0 (Solo)';
+        renderGarbageBar('p1GarbageBar', 0);
+      }
+    }
+
+    function renderGarbageBar(elementId, count) {
+      const bar = document.getElementById(elementId);
+      bar.innerHTML = '';
+      const displayCount = Math.min(count, 12);
+      for (let i = 0; i < displayCount; i++) {
+        const pip = document.createElement('div');
+        pip.className = 'garbage-pip';
+        bar.appendChild(pip);
+      }
+    }
+
+    function logAction(msg) {
+      const stream = document.getElementById('logStream');
+      const item = document.createElement('div');
+      item.className = 'log-entry';
+      item.textContent = msg;
+      stream.prepend(item);
+      while (stream.children.length > 20) stream.removeChild(stream.lastChild);
+    }
+
+    // Keyboard Controller: Independent mappings for simultaneous 2P play
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Enter'].includes(e.key)) {
+        e.preventDefault();
+      }
+
+      if (e.key === 'p' || e.key === 'P') {
+        togglePause();
+        return;
+      }
+
+      if (isPaused || isGameOver) return;
+
+      const isVs = document.getElementById('gameMode').value === 'versus';
+
+      // Player 1 Controls (WASD + Space)
+      switch (e.code) {
+        case 'KeyA': p1.move(-1); break;
+        case 'KeyD': p1.move(1); break;
+        case 'KeyW': p1.rotate(); break;
+        case 'KeyS': p1.softDrop(); break;
+        case 'Space': p1.hardDrop(); break;
+      }
+
+      // Player 2 Controls (Arrows + Enter)
+      if (isVs) {
+        switch (e.code) {
+          case 'ArrowLeft': p2.move(-1); break;
+          case 'ArrowRight': p2.move(1); break;
+          case 'ArrowUp': p2.rotate(); break;
+          case 'ArrowDown': p2.softDrop(); break;
+          case 'Enter': p2.hardDrop(); break;
+        }
+      } else {
+        // Arrow keys control P1 in solo mode
+        switch (e.code) {
+          case 'ArrowLeft': p1.move(-1); break;
+          case 'ArrowRight': p1.move(1); break;
+          case 'ArrowUp': p1.rotate(); break;
+          case 'ArrowDown': p1.softDrop(); break;
+          case 'Enter': p1.hardDrop(); break;
+        }
+      }
+    });
+
+    // Sidebar listeners
+    document.getElementById('resetBtn').addEventListener('click', initGame);
+    document.getElementById('overlayRestartBtn').addEventListener('click', initGame);
+    document.getElementById('pauseBtn').addEventListener('click', togglePause);
+    document.getElementById('undoBtn').addEventListener('click', () => {
+      p1Wins = 0;
+      p2Wins = 0;
+      updateUI();
+      logAction('Win counts reset to 0.');
+    });
+    document.getElementById('gameMode').addEventListener('change', initGame);
+    document.getElementById('colorSetting').addEventListener('change', initGame);
+    document.getElementById('speedSetting').addEventListener('change', initGame);
+
+    // Boot
+    initGame();
+  </script>
+</body>
+</html>

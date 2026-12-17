@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OWS - 2-Player Tank Duel Arena</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    /* ----------------------------------------------------
+       2-Player Tank Duel Arena Specific Layout
+       ---------------------------------------------------- */
+    .arena-main-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      width: 100%;
+      height: 100%;
+      position: relative;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .canvas-stage {
+      position: relative;
+      background: #111419;
+      border: 4px solid var(--bg-component);
+      border-radius: 10px;
+      box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.9), 0 8px 25px rgba(0, 0, 0, 0.6);
+      line-height: 0;
+      overflow: hidden;
+    }
+
+    #tankCanvas {
+      display: block;
+      width: clamp(300px, 72vh, 52vw);
+      aspect-ratio: 16 / 9;
+      background: #161b22;
+    }
+
+    /* Modal Overlay (Match Victory / Pause) */
+    .match-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(12, 14, 18, 0.92);
+      backdrop-filter: blur(5px);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      gap: 14px;
+      text-align: center;
+      padding: 20px;
+    }
+
+    .match-overlay.active {
+      display: flex;
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .match-overlay h2 {
+      font-size: 2.3rem;
+      font-weight: 800;
+      margin: 0;
+    }
+
+    .match-overlay p {
+      color: var(--text-muted);
+      font-size: 1rem;
+    }
+
+    /* Guidelines / Helper styling */
+    .guidelines-box {
+      background: var(--bg-component);
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      line-height: 1.4;
+      box-shadow: var(--shadow-subtle);
+      border-left: 3px solid var(--primary-color);
+    }
+
+    .key-hint {
+      display: inline-block;
+      padding: 2px 6px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 4px;
+      font-size: 0.72rem;
+      font-family: monospace;
+      color: #fff;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 0;
+      font-size: 0.85rem;
+    }
+
+    .stat-val {
+      font-weight: bold;
+      font-family: 'Courier New', Courier, monospace;
+    }
+
+    .health-bar-wrap {
+      width: 100%;
+      height: 10px;
+      background: #222;
+      border-radius: 5px;
+      overflow: hidden;
+      margin-top: 4px;
+      border: 1px solid #444;
+    }
+
+    .health-fill {
+      height: 100%;
+      width: 100%;
+      transition: width 0.15s ease-out;
+    }
+
+    .log-stream {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 130px;
+      overflow-y: auto;
+      font-size: 0.76rem;
+      margin-top: 8px;
+      padding-right: 4px;
+    }
+
+    .log-entry {
+      background: rgba(0, 0, 0, 0.25);
+      padding: 4px 6px;
+      border-radius: 4px;
+      border-left: 2px solid var(--primary-color);
+      color: var(--text-main);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Navigation injected via shared script -->
+  <script src="/nav.js" defer></script>
+  <div id="nav-placeholder"></div>
+
+
+  <div class="split-layout">
+    <!-- LEFT PANEL: Controls, Score, Settings & Guidelines -->
+    <aside class="side-panel">
+      <h1>Tank Duel</h1>
+
+      <div class="status-box" id="statusBox">First to 5 rounds wins</div>
+
+      <!-- Timers / Score Cards -->
+      <div class="timers-container">
+        <div id="p1ScoreCard" class="timer active-timer">
+          <span class="timer-label" style="color: #00d8f6;">Player 1 (Blue)</span>
+          <span class="time-text" id="p1ScoreVal">0</span>
+        </div>
+        <div id="p2ScoreCard" class="timer">
+          <span class="timer-label" style="color: #ff8a00;">Player 2 (Orange)</span>
+          <span class="time-text" id="p2ScoreVal">0</span>
+        </div>
+      </div>
+
+      <!-- Match Settings -->
+      <div class="setup-box">
+        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <label for="gameMode">Game Mode:</label>
+          <select id="gameMode">
+            <option value="pvp" selected>2 Players (Local)</option>
+            <option value="ai">1 Player vs CPU</option>
+          </select>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <label for="targetWins">Target Rounds:</label>
+          <select id="targetWins">
+            <option value="3">First to 3</option>
+            <option value="5" selected>First to 5</option>
+            <option value="7">First to 7</option>
+          </select>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <label for="bounceMode">Shell Ricochet:</label>
+          <select id="bounceMode">
+            <option value="1" selected>1 Bounce</option>
+            <option value="2">2 Bounces</option>
+            <option value="0">Direct Hit Only</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Guidelines Box -->
+      <div class="guidelines-box" id="guidelinesBox">
+        <strong style="color: #00d8f6;">Player 1 (Blue Tank):</strong>
+        <ul style="margin: 3px 0 6px 16px; color: var(--text-muted);">
+          <li><span class="key-hint">W</span> / <span class="key-hint">S</span> : Move Forward / Reverse</li>
+          <li><span class="key-hint">A</span> / <span class="key-hint">D</span> : Rotate Turret & Hull</li>
+          <li><span class="key-hint">Space</span> : Fire Shell</li>
+        </ul>
+
+        <strong style="color: #ff8a00;" id="p2GuideHeader">Player 2 (Orange Tank):</strong>
+        <ul style="margin: 3px 0 6px 16px; color: var(--text-muted);" id="p2GuideList">
+          <li><span class="key-hint">▲</span> / <span class="key-hint">▼</span> : Move Forward / Reverse</li>
+          <li><span class="key-hint">◄</span> / <span class="key-hint">►</span> : Rotate Turret & Hull</li>
+          <li><span class="key-hint">Enter</span> : Fire Shell</li>
+        </ul>
+
+        <p style="font-size: 0.74rem; color: #aaa; margin-top: 6px;">
+          Shells ricochet off metallic barrier walls. Watch out for stray rebounds! Press <span class="key-hint">P</span> to pause.
+        </p>
+      </div>
+
+      <!-- Action Buttons -->
+      <button id="resetRoundBtn">Next Round</button>
+      <button id="undoBtn">Reset Scores</button>
+      <button id="resetBtn">New Match</button>
+    </aside>
+
+    <!-- CENTER & RIGHT: Board Container + Material / Stats Panel -->
+    <div class="board-and-material">
+      <main class="game-container" style="background: #000;">
+        <div class="arena-main-wrap">
+          <div class="canvas-stage">
+            <canvas id="tankCanvas" width="960" height="540"></canvas>
+          </div>
+
+          <!-- Victory / Defeat Modal Overlay -->
+          <div class="match-overlay" id="matchOverlay">
+            <h2 id="overlayTitle">Player 1 Wins!</h2>
+            <p id="overlayMessage">Target round count reached.</p>
+            <button id="overlayRestartBtn">Play Again</button>
+          </div>
+        </div>
+      </main>
+
+      <!-- Right Meta / Material Panel -->
+      <aside class="material-panel">
+        <h2>Armor & Battle</h2>
+        <div class="material-status" id="matchBadge">Round 1 In Combat</div>
+
+        <div class="captured-section">
+          <h3>Hull Integrity</h3>
+          <div style="margin-top: 6px;">
+            <div style="display:flex; justify-content:space-between; font-size:0.8rem;">
+              <span style="color:#00d8f6;">P1 Blue Hull:</span>
+              <span id="p1HpVal">100%</span>
+            </div>
+            <div class="health-bar-wrap">
+              <div class="health-fill" id="p1HpFill" style="background:#00d8f6;"></div>
+            </div>
+          </div>
+
+          <div style="margin-top: 10px;">
+            <div style="display:flex; justify-content:space-between; font-size:0.8rem;">
+              <span style="color:#ff8a00;">P2 Orange Hull:</span>
+              <span id="p2HpVal">100%</span>
+            </div>
+            <div class="health-bar-wrap">
+              <div class="health-fill" id="p2HpFill" style="background:#ff8a00;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="captured-section">
+          <h3>Combat Telemetry</h3>
+          <div class="stat-row"><span>Total Shots:</span><span class="stat-val" id="totalShots">0</span></div>
+          <div class="stat-row"><span>Shell Hits:</span><span class="stat-val" id="totalHits">0</span></div>
+          <div class="stat-row"><span>Round Timer:</span><span class="stat-val" id="roundTimer">0.0s</span></div>
+        </div>
+
+        <div class="captured-section">
+          <h3>Battle Log</h3>
+          <div class="log-stream" id="logStream"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    /* ====================================================
+       2-Player Combat Tank Duel Engine
+       ==================================================== */
+    const canvas = document.getElementById('tankCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let p1Score = 0;
+    let p2Score = 0;
+    let targetWins = 5;
+    let currentRound = 1;
+    let gameMode = 'pvp';
+    let maxBounces = 1;
+
+    let isPaused = false;
+    let isRoundOver = false;
+    let isGameOver = false;
+
+    let totalShotsCount = 0;
+    let totalHitsCount = 0;
+    let roundStartTime = Date.now();
+    let roundElapsed = 0;
+
+    const keys = {};
+
+    // Map Walls Definition (Obstacles with thickness)
+    const walls = [
+      // Outer border buffers
+      { x: 10, y: 10, w: 940, h: 10 },
+      { x: 10, y: 520, w: 940, h: 10 },
+      { x: 10, y: 10, w: 10, h: 520 },
+      { x: 940, y: 10, w: 10, h: 520 },
+
+      // Interior tactical bunkers
+      { x: 260, y: 90, w: 24, h: 130 },
+      { x: 260, y: 320, w: 24, h: 130 },
+      { x: 676, y: 90, w: 24, h: 130 },
+      { x: 676, y: 320, w: 24, h: 130 },
+
+      // Center cross barricades
+      { x: 440, y: 200, w: 80, h: 20 },
+      { x: 440, y: 320, w: 80, h: 20 },
+      { x: 470, y: 220, w: 20, h: 100 }
+    ];
+
+    // Tank Profiles
+    const TANK_WIDTH = 34;
+    const TANK_HEIGHT = 24;
+    const TANK_MAX_HP = 100;
+
+    const p1 = {
+      x: 100,
+      y: 270,
+      angle: 0,
+      hp: TANK_MAX_HP,
+      speed: 2.8,
+      turnSpeed: 0.055,
+      cooldown: 0,
+      color: '#00d8f6',
+      barrelColor: '#00a5bd',
+      treads: []
+    };
+
+    const p2 = {
+      x: 860,
+      y: 270,
+      angle: Math.PI,
+      hp: TANK_MAX_HP,
+      speed: 2.8,
+      turnSpeed: 0.055,
+      cooldown: 0,
+      color: '#ff8a00',
+      barrelColor: '#d35400',
+      treads: []
+    };
+
+    let bullets = [];
+    let particles = [];
+
+    // Web Audio Synthesizer
+    function playTone(freq, type = 'sine', duration = 0.08, gainVal = 0.05) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const audioCtx = new AudioCtx();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function initMatch() {
+      targetWins = parseInt(document.getElementById('targetWins').value, 10);
+      gameMode = document.getElementById('gameMode').value;
+      maxBounces = parseInt(document.getElementById('bounceMode').value, 10);
+
+      p1Score = 0;
+      p2Score = 0;
+      currentRound = 1;
+      totalShotsCount = 0;
+      totalHitsCount = 0;
+      isGameOver = false;
+      isPaused = false;
+
+      document.getElementById('matchOverlay').classList.remove('active');
+      document.getElementById('statusBox').textContent = `First to ${targetWins} rounds wins`;
+
+      if (gameMode === 'ai') {
+        document.getElementById('p2GuideHeader').textContent = 'Computer Tank (AI):';
+        document.getElementById('p2GuideList').innerHTML = '<li>Automatic Tactical Combat Trajectory</li>';
+      } else {
+        document.getElementById('p2GuideHeader').textContent = 'Player 2 (Orange Tank):';
+        document.getElementById('p2GuideList').innerHTML = `
+          <li><span class="key-hint">▲</span> / <span class="key-hint">▼</span> : Move Forward / Reverse</li>
+          <li><span class="key-hint">◄</span> / <span class="key-hint">►</span> : Rotate Turret & Hull</li>
+          <li><span class="key-hint">Enter</span> : Fire Shell</li>
+        `;
+      }
+
+      resetRound();
+      logAction('New match initialized.');
+    }
+
+    function resetRound() {
+      isRoundOver = false;
+      roundStartTime = Date.now();
+
+      p1.x = 100;
+      p1.y = 270;
+      p1.angle = 0;
+      p1.hp = TANK_MAX_HP;
+      p1.cooldown = 0;
+      p1.treads = [];
+
+      p2.x = 860;
+      p2.y = 270;
+      p2.angle = Math.PI;
+      p2.hp = TANK_MAX_HP;
+      p2.cooldown = 0;
+      p2.treads = [];
+
+      bullets = [];
+      particles = [];
+
+      document.getElementById('matchBadge').textContent = `Round ${currentRound} In Combat`;
+      document.getElementById('statusBox').textContent = `Combat live! Destroy the enemy tank`;
+      updateUI();
+    }
+
+    function fireBullet(tank, ownerId) {
+      if (tank.cooldown > 0 || isRoundOver || isGameOver || isPaused) return;
+
+      const muzzleDistance = TANK_WIDTH / 2 + 8;
+      const bx = tank.x + Math.cos(tank.angle) * muzzleDistance;
+      const by = tank.y + Math.sin(tank.angle) * muzzleDistance;
+
+      bullets.push({
+        x: bx,
+        y: by,
+        vx: Math.cos(tank.angle) * 6.5,
+        vy: Math.sin(tank.angle) * 6.5,
+        owner: ownerId,
+        bounces: 0,
+        r: 3.5,
+        life: 280
+      });
+
+      tank.cooldown = 28; // Cooldown frames
+      totalShotsCount++;
+
+      // Recoil effect
+      tank.x -= Math.cos(tank.angle) * 1.5;
+      tank.y -= Math.sin(tank.angle) * 1.5;
+
+      // Muzzle sparks
+      for (let i = 0; i < 5; i++) {
+        particles.push({
+          x: bx,
+          y: by,
+          vx: Math.cos(tank.angle + (Math.random() - 0.5)) * (Math.random() * 3 + 1),
+          vy: Math.sin(tank.angle + (Math.random() - 0.5)) * (Math.random() * 3 + 1),
+          color: '#ffd000',
+          life: 14,
+          maxLife: 14
+        });
+      }
+
+      playTone(ownerId === 1 ? 520 : 440, 'square', 0.05, 0.04);
+      updateUI();
+    }
+
+    function checkWallCollision(x, y, radius = 14) {
+      for (const w of walls) {
+        if (
+          x + radius > w.x &&
+          x - radius < w.x + w.w &&
+          y + radius > w.y &&
+          y - radius < w.y + w.h
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function update() {
+      if (isGameOver || isPaused) return;
+
+      if (!isRoundOver) {
+        roundElapsed = ((Date.now() - roundStartTime) / 1000).toFixed(1);
+        document.getElementById('roundTimer').textContent = `${roundElapsed}s`;
+      }
+
+      // Cool downs
+      if (p1.cooldown > 0) p1.cooldown--;
+      if (p2.cooldown > 0) p2.cooldown--;
+
+      // Player 1 controls (WASD + Space)
+      if (keys['KeyA'] || keys['Keya']) p1.angle -= p1.turnSpeed;
+      if (keys['KeyD'] || keys['Keyd']) p1.angle += p1.turnSpeed;
+
+      let p1Move = 0;
+      if (keys['KeyW'] || keys['Keyw']) p1Move = p1.speed;
+      if (keys['KeyS'] || keys['Keys']) p1Move = -p1.speed * 0.65;
+
+      if (p1Move !== 0) {
+        const nextX = p1.x + Math.cos(p1.angle) * p1Move;
+        const nextY = p1.y + Math.sin(p1.angle) * p1Move;
+        if (!checkWallCollision(nextX, nextY, 15) && Math.hypot(nextX - p2.x, nextY - p2.y) > 28) {
+          p1.x = nextX;
+          p1.y = nextY;
+          if (Math.random() > 0.4) {
+            p1.treads.push({ x: p1.x, y: p1.y, angle: p1.angle, life: 70 });
+            if (p1.treads.length > 30) p1.treads.shift();
+          }
+        }
+      }
+
+      if (keys['Space']) fireBullet(p1, 1);
+
+      // Player 2 controls (Arrow keys + Enter OR Tactical AI)
+      if (gameMode === 'pvp') {
+        if (keys['ArrowLeft']) p2.angle -= p2.turnSpeed;
+        if (keys['ArrowRight']) p2.angle += p2.turnSpeed;
+
+        let p2Move = 0;
+        if (keys['ArrowUp']) p2Move = p2.speed;
+        if (keys['ArrowDown']) p2Move = -p2.speed * 0.65;
+
+        if (p2Move !== 0) {
+          const nextX = p2.x + Math.cos(p2.angle) * p2Move;
+          const nextY = p2.y + Math.sin(p2.angle) * p2Move;
+          if (!checkWallCollision(nextX, nextY, 15) && Math.hypot(nextX - p1.x, nextY - p1.y) > 28) {
+            p2.x = nextX;
+            p2.y = nextY;
+            if (Math.random() > 0.4) {
+              p2.treads.push({ x: p2.x, y: p2.y, angle: p2.angle, life: 70 });
+              if (p2.treads.length > 30) p2.treads.shift();
+            }
+          }
+        }
+
+        if (keys['Enter']) fireBullet(p2, 2);
+      } else {
+        // Simple Strategic AI
+        updateAiTank();
+      }
+
+      // Bullets Update & Ricochet Physics
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        b.x += b.vx;
+        b.y += b.vy;
+        b.life--;
+
+        // Obstacle bounce / destruction
+        for (const w of walls) {
+          if (b.x + b.r > w.x && b.x - b.r < w.x + w.w && b.y + b.r > w.y && b.y - b.r < w.y + w.h) {
+            if (b.bounces < maxBounces) {
+              b.bounces++;
+              // Detect collision axis
+              const prevX = b.x - b.vx;
+              const prevY = b.y - b.vy;
+              if (prevX <= w.x || prevX >= w.x + w.w) b.vx = -b.vx;
+              else b.vy = -b.vy;
+              playTone(280, 'sine', 0.04, 0.03);
+            } else {
+              b.life = 0; // Shell consumed
+            }
+          }
+        }
+
+        // Damage Player 1
+        if (Math.hypot(b.x - p1.x, b.y - p1.y) < 17 && !isRoundOver) {
+          p1.hp = Math.max(0, p1.hp - 35);
+          triggerHit(p1, b.x, b.y);
+          b.life = 0;
+          totalHitsCount++;
+          if (p1.hp <= 0) roundOver(2);
+        }
+
+        // Damage Player 2
+        if (Math.hypot(b.x - p2.x, b.y - p2.y) < 17 && !isRoundOver) {
+          p2.hp = Math.max(0, p2.hp - 35);
+          triggerHit(p2, b.x, b.y);
+          b.life = 0;
+          totalHitsCount++;
+          if (p2.hp <= 0) roundOver(1);
+        }
+
+        if (b.life <= 0) bullets.splice(i, 1);
+      }
+
+      // Particles Update
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life--;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      updateUI();
+    }
+
+    function updateAiTank() {
+      const dx = p1.x - p2.x;
+      const dy = p1.y - p2.y;
+      const targetAngle = Math.atan2(dy, dx);
+
+      // Smooth angle towards P1
+      let angleDiff = targetAngle - p2.angle;
+      while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+      while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+
+      p2.angle += Math.sign(angleDiff) * Math.min(Math.abs(angleDiff), p2.turnSpeed * 0.85);
+
+      // Fire when aligned and in line of sight
+      if (Math.abs(angleDiff) < 0.22 && Math.random() > 0.6) {
+        fireBullet(p2, 2);
+      }
+
+      // Move strategically (maintain distance between 150-320px)
+      const dist = Math.hypot(dx, dy);
+      let aiMove = 0;
+      if (dist > 280) aiMove = p2.speed * 0.7;
+      else if (dist < 140) aiMove = -p2.speed * 0.6;
+
+      if (aiMove !== 0) {
+        const nextX = p2.x + Math.cos(p2.angle) * aiMove;
+        const nextY = p2.y + Math.sin(p2.angle) * aiMove;
+        if (!checkWallCollision(nextX, nextY, 15)) {
+          p2.x = nextX;
+          p2.y = nextY;
+        }
+      }
+    }
+
+    function triggerHit(tank, x, y) {
+      playTone(180, 'sawtooth', 0.15, 0.07);
+      for (let i = 0; i < 14; i++) {
+        particles.push({
+          x,
+          y,
+          vx: (Math.random() - 0.5) * 5,
+          vy: (Math.random() - 0.5) * 5,
+          color: Math.random() > 0.4 ? '#ff3b30' : '#ff9500',
+          life: 22,
+          maxLife: 22
+        });
+      }
+    }
+
+    function roundOver(winnerId) {
+      isRoundOver = true;
+      if (winnerId === 1) {
+        p1Score++;
+        logAction(`Round ${currentRound}: Player 1 destroyed Player 2!`);
+      } else {
+        p2Score++;
+        logAction(`Round ${currentRound}: ${gameMode === 'ai' ? 'CPU' : 'Player 2'} destroyed Player 1!`);
+      }
+
+      playTone(winnerId === 1 ? 600 : 400, 'triangle', 0.35, 0.08);
+
+      if (p1Score >= targetWins || p2Score >= targetWins) {
+        triggerVictory(winnerId);
+      } else {
+        currentRound++;
+        document.getElementById('statusBox').textContent = `Round finished. Click 'Next Round' or Space`;
+        document.getElementById('matchBadge').textContent = `Round ${currentRound} Pending`;
+      }
+      updateUI();
+    }
+
+    function triggerVictory(winnerId) {
+      isGameOver = true;
+      const isP1 = winnerId === 1;
+      const winnerName = isP1 ? 'Player 1' : (gameMode === 'ai' ? 'CPU Opponent' : 'Player 2');
+
+      document.getElementById('overlayTitle').textContent = `${winnerName} Wins!`;
+      document.getElementById('overlayMessage').textContent = `Final Score: ${p1Score} - ${p2Score} in ${currentRound} Rounds.`;
+      document.getElementById('matchOverlay').classList.add('active');
+      document.getElementById('statusBox').textContent = `${winnerName} Won the Match!`;
+      document.getElementById('matchBadge').textContent = 'Match Finished';
+
+      playTone(isP1 ? 659 : 350, 'square', 0.5, 0.09);
+      logAction(`Victory: ${winnerName} claimed tournament victory!`);
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Floor Grid Pattern
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.025)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < canvas.width; x += 40) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = 0; y < canvas.height; y += 40) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+      }
+
+      // Draw Tread Marks
+      [...p1.treads, ...p2.treads].forEach(t => {
+        ctx.save();
+        ctx.translate(t.x, t.y);
+        ctx.rotate(t.angle);
+        ctx.fillStyle = `rgba(0, 0, 0, ${t.life / 100 * 0.45})`;
+        ctx.fillRect(-10, -11, 20, 4);
+        ctx.fillRect(-10, 7, 20, 4);
+        ctx.restore();
+        t.life--;
+      });
+
+      // Draw Metallic Obstacle Walls
+      walls.forEach(w => {
+        ctx.fillStyle = '#222831';
+        ctx.fillRect(w.x, w.y, w.w, w.h);
+
+        ctx.strokeStyle = '#39424e';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(w.x, w.y, w.w, w.h);
+
+        // Highlight line
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+        ctx.fillRect(w.x, w.y, w.w, 2);
+      });
+
+      // Draw Tanks
+      drawTank(p1);
+      drawTank(p2);
+
+      // Draw Bullets
+      bullets.forEach(b => {
+        ctx.save();
+        ctx.shadowColor = b.owner === 1 ? '#00d8f6' : '#ff8a00';
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.fillStyle = b.owner === 1 ? '#00d8f6' : '#ff8a00';
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // Draw Particles
+      particles.forEach(p => {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, (p.life / p.maxLife) * 3, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    function drawTank(t) {
+      if (t.hp <= 0) return; // Destroyed
+
+      ctx.save();
+      ctx.translate(t.x, t.y);
+      ctx.rotate(t.angle);
+
+      // Treads
+      ctx.fillStyle = '#1c1e22';
+      ctx.fillRect(-TANK_WIDTH / 2, -TANK_HEIGHT / 2 - 2, TANK_WIDTH, 6);
+      ctx.fillRect(-TANK_WIDTH / 2, TANK_HEIGHT / 2 - 4, TANK_WIDTH, 6);
+
+      // Hull
+      ctx.fillStyle = t.color;
+      ctx.beginPath();
+      ctx.roundRect(-TANK_WIDTH / 2 + 2, -TANK_HEIGHT / 2 + 3, TANK_WIDTH - 4, TANK_HEIGHT - 6, 4);
+      ctx.fill();
+
+      // Armor Bevel Highlight
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.fillRect(-TANK_WIDTH / 2 + 3, -TANK_HEIGHT / 2 + 4, TANK_WIDTH - 6, 2);
+
+      // Turret Base
+      ctx.fillStyle = t.barrelColor;
+      ctx.beginPath();
+      ctx.arc(0, 0, 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Gun Barrel
+      ctx.fillRect(0, -2.5, 18, 5);
+
+      // Gun Muzzle Ring
+      ctx.fillStyle = '#222';
+      ctx.fillRect(16, -3, 3, 6);
+
+      ctx.restore();
+    }
+
+    function updateUI() {
+      document.getElementById('p1ScoreVal').textContent = p1Score;
+      document.getElementById('p2ScoreVal').textContent = p2Score;
+
+      document.getElementById('p1HpVal').textContent = `${p1.hp}%`;
+      document.getElementById('p1HpFill').style.width = `${p1.hp}%`;
+
+      document.getElementById('p2HpVal').textContent = `${p2.hp}%`;
+      document.getElementById('p2HpFill').style.width = `${p2.hp}%`;
+
+      document.getElementById('totalShots').textContent = totalShotsCount;
+      document.getElementById('totalHits').textContent = totalHitsCount;
+
+      document.getElementById('p1ScoreCard').classList.toggle('active-timer', p1Score >= p2Score);
+      document.getElementById('p2ScoreCard').classList.toggle('active-timer', p2Score > p1Score);
+    }
+
+    function logAction(msg) {
+      const stream = document.getElementById('logStream');
+      const item = document.createElement('div');
+      item.className = 'log-entry';
+      item.textContent = msg;
+      stream.prepend(item);
+      while (stream.children.length > 20) stream.removeChild(stream.lastChild);
+    }
+
+    function togglePause() {
+      if (isGameOver) return;
+      isPaused = !isPaused;
+      document.getElementById('statusBox').textContent = isPaused ? 'Match Paused' : 'Combat live!';
+      logAction(isPaused ? 'Match paused.' : 'Match resumed.');
+    }
+
+    // Input listeners
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+        e.preventDefault();
+      }
+
+      if (e.code === 'KeyP') togglePause();
+
+      if (isRoundOver && (e.code === 'Space' || e.code === 'Enter') && !isGameOver) {
+        resetRound();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    // Buttons
+    document.getElementById('resetRoundBtn').addEventListener('click', () => {
+      if (!isGameOver) resetRound();
+    });
+    document.getElementById('resetBtn').addEventListener('click', initMatch);
+    document.getElementById('overlayRestartBtn').addEventListener('click', initMatch);
+    document.getElementById('undoBtn').addEventListener('click', () => {
+      p1Score = 0;
+      p2Score = 0;
+      currentRound = 1;
+      resetRound();
+      logAction('Scores & rounds reset.');
+    });
+
+    document.getElementById('gameMode').addEventListener('change', initMatch);
+    document.getElementById('targetWins').addEventListener('change', initMatch);
+    document.getElementById('bounceMode').addEventListener('change', (e) => {
+      maxBounces = parseInt(e.target.value, 10);
+    });
+
+    // Main Loop
+    function gameLoop() {
+      update();
+      draw();
+      requestAnimationFrame(gameLoop);
+    }
+
+    initMatch();
+    requestAnimationFrame(gameLoop);
+  </script>
+</body>
+</html>

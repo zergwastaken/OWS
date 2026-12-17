@@ -2,182 +2,573 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>OWS - Connect 4</title>
-  <link rel="stylesheet" href="style.css">
-  
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OWS - Connect Four</title>
+  <link rel="stylesheet" href="/style.css">
   <style>
-    /* Specific styles for the Connect 4 grid */
-    .c4-board {
-      display: grid;
-      grid-template-columns: repeat(7, 1fr); /* 7 equal columns */
-      gap: clamp(4px, 1.5vmin, 12px);
-      
-      background-color: #2980b9; 
-      padding: clamp(8px, 2vmin, 15px);
-      border-radius: 12px;
-      box-shadow: var(--shadow-main);
-      border: 4px solid #1a5276;
-      
-      /* 
-        THE FIX: The board's height is now constrained by the parent container (.split-layout),
-        which is already calculated to fit the screen. This allows the board to be as tall as possible.
-        The aspect-ratio of the cells will handle the width automatically.
-      */
+    /* ----------------------------------------------------
+       Connect Four Specific Overrides & Arena Styles
+       ---------------------------------------------------- */
+    .c4-arena-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: radial-gradient(circle at center, #1b2838 0%, #0d121a 100%);
+      width: 100%;
       height: 100%;
-      max-height: 85vh;
+      user-select: none;
     }
 
-    .c4-cell {
-      aspect-ratio: 1 / 1; /* FORCES perfect circles */
-      background-color: var(--bg-dark); /* Color of empty holes */
-      border-radius: 50%;
+    .c4-drop-row {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 8px;
+      width: 100%;
+      max-width: 500px;
+      margin-bottom: 8px;
+      padding: 0 8px;
+    }
+
+    .c4-drop-btn {
+      height: 38px;
+      padding: 0;
+      background: rgba(255, 255, 255, 0.08);
+      border: 2px dashed rgba(255, 255, 255, 0.25);
+      border-radius: 6px;
       cursor: pointer;
-      box-shadow: inset 0 5px 10px rgba(0,0,0,0.7);
-      transition: opacity 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.1rem;
+      color: var(--text-muted);
+      transition: all 0.15s ease;
     }
 
-    .c4-cell:hover { 
-      opacity: 0.7; 
+    .c4-drop-btn:hover:not(:disabled) {
+      background: rgba(0, 122, 204, 0.35);
+      border-color: var(--primary-color);
+      color: #fff;
+      transform: translateY(-2px);
     }
 
-    /* Player Pieces */
-    .c4-red { 
-      background-color: #ff4757; 
-      box-shadow: inset 0 -4px 10px rgba(0,0,0,0.4), 0 3px 5px rgba(0,0,0,0.5); 
+    .c4-drop-btn:disabled {
+      opacity: 0.15;
+      cursor: not-allowed;
+      border-style: solid;
+      border-color: transparent;
     }
-    .c4-yellow { 
-      background-color: #f1c40f; 
-      box-shadow: inset 0 -4px 10px rgba(0,0,0,0.4), 0 3px 5px rgba(0,0,0,0.5); 
+
+    .c4-board-frame {
+      background: #0052cc;
+      border: 4px solid #003d99;
+      border-radius: 14px;
+      padding: 10px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6), inset 0 2px 6px rgba(255, 255, 255, 0.25);
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      grid-template-rows: repeat(6, 1fr);
+      gap: 8px;
+      width: 100%;
+      max-width: 500px;
+      aspect-ratio: 7 / 6;
+    }
+
+    .c4-slot {
+      position: relative;
+      background: #14171d;
+      border-radius: 50%;
+      box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.7);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      cursor: pointer;
+    }
+
+    .c4-disc {
+      width: 90%;
+      height: 90%;
+      border-radius: 50%;
+      box-shadow: inset 0 -3px 6px rgba(0, 0, 0, 0.4), 0 2px 5px rgba(0, 0, 0, 0.35);
+      animation: discDrop 0.28s cubic-bezier(0.2, 0.8, 0.3, 1.2) forwards;
+    }
+
+    @keyframes discDrop {
+      0% {
+        transform: translateY(-260%);
+        opacity: 0.2;
+      }
+      100% {
+        transform: translateY(0);
+        opacity: 1;
+      }
+    }
+
+    .disc-red {
+      background: radial-gradient(circle at 35% 35%, #ff5252, #c62828);
+      border: 1px solid #ff7b7b;
+    }
+
+    .disc-yellow {
+      background: radial-gradient(circle at 35% 35%, #ffd740, #f57f17);
+      border: 1px solid #ffe57f;
+    }
+
+    .c4-disc.winning-disc {
+      box-shadow: 0 0 16px #ffffff, inset 0 0 8px #ffffff;
+      animation: winPulse 0.8s ease-in-out infinite alternate;
+    }
+
+    @keyframes winPulse {
+      0% { transform: scale(0.92); filter: brightness(1); }
+      100% { transform: scale(1.06); filter: brightness(1.3); }
+    }
+
+    /* Guidelines / Helper styling */
+    .guidelines-box {
+      background: var(--bg-component);
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      line-height: 1.4;
+      box-shadow: var(--shadow-subtle);
+      border-left: 3px solid var(--primary-color);
+    }
+
+    .guidelines-box ul {
+      margin: 6px 0 0 16px;
+      color: var(--text-muted);
+    }
+
+    .log-stream {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 150px;
+      overflow-y: auto;
+      font-size: 0.78rem;
+      margin-top: 8px;
+      padding-right: 4px;
+    }
+
+    .log-entry {
+      background: rgba(0, 0, 0, 0.25);
+      padding: 4px 6px;
+      border-radius: 4px;
+      border-left: 2px solid var(--text-muted);
+      color: var(--text-main);
     }
   </style>
 </head>
 <body>
 
-  <script src="nav.js"></script>
+  <!-- Navigation injected via shared script -->
+  <script src="/nav.js" defer></script>
   <div id="nav-placeholder"></div>
 
-  <!-- Using the same split-layout as the chess page -->
   <div class="split-layout">
-    
-    <!-- LEFT SIDE: Controls -->
-    <div class="side-panel">
+    <!-- LEFT PANEL: Controls, Match Options, Guidelines -->
+    <aside class="side-panel">
       <h1>Connect 4</h1>
-      
-      <div class="status-box" id="status" style="color: #ff4757;">Red's Turn</div>
 
-      <button onclick="resetGame()">Restart Game</button>
+      <div class="status-box" id="statusBox">Red's Turn to Drop</div>
+
+      <!-- Timers / Score Container -->
+      <div class="timers-container">
+        <div id="p1Card" class="timer active-timer">
+          <span class="timer-label">Red (P1)</span>
+          <span class="time-text" id="p1Score">Wins: 0</span>
+        </div>
+        <div id="p2Card" class="timer">
+          <span class="timer-label">Yellow (P2)</span>
+          <span class="time-text" id="p2Score">Wins: 0</span>
+        </div>
+      </div>
+
+      <!-- Match Options -->
+      <div class="setup-box">
+        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <label for="opponentMode">Opponent:</label>
+          <select id="opponentMode">
+            <option value="pvp" selected>Two Players</option>
+            <option value="ai-easy">AI (Casual)</option>
+            <option value="ai-hard">AI (Tactical)</option>
+          </select>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <label for="startingPlayer">First Move:</label>
+          <select id="startingPlayer">
+            <option value="1" selected>Red</option>
+            <option value="2">Yellow</option>
+            <option value="alt">Alternate</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Guidelines Box -->
+      <div class="guidelines-box">
+        <strong>How to Play:</strong>
+        <ul>
+          <li>Click any column arrow or slot to drop your disc.</li>
+          <li>Gravity pulls the disc to the lowest free row.</li>
+          <li>Connect <strong>4 discs in a line</strong> (horizontal, vertical, or diagonal) to win.</li>
+        </ul>
+      </div>
+
+      <!-- Controls -->
+      <button id="undoBtn">Undo Move</button>
+      <button id="resetBtn">Restart Match</button>
+    </aside>
+
+    <!-- CENTER & RIGHT: Board Container + Material / Stats Panel -->
+    <div class="board-and-material">
+      <main class="game-container" style="background:#000;">
+        <div class="c4-arena-wrap">
+          <!-- Drop button row above columns -->
+          <div class="c4-drop-row" id="dropRow"></div>
+          <!-- 7x6 Connect 4 Grid -->
+          <div class="c4-board-frame" id="boardGrid"></div>
+        </div>
+      </main>
+
+      <!-- Right Meta / Material Panel -->
+      <aside class="material-panel">
+        <h2>Match Stats</h2>
+        <div class="material-status" id="matchBadge">Round In Progress</div>
+
+        <div class="captured-section">
+          <h3>Board Occupancy</h3>
+          <p id="remainingSlotsText">Discs on Board: 0 / 42</p>
+          <div class="captured-value" id="turnCountText">Total Moves: 0</div>
+        </div>
+
+        <div class="captured-section">
+          <h3>Action Log</h3>
+          <div class="log-stream" id="logStream"></div>
+        </div>
+      </aside>
     </div>
-
-    <!-- RIGHT SIDE: The Maximized Game Board -->
-    <div class="c4-board" id="board">
-        <!-- Cells are injected via JavaScript -->
-    </div>
-
   </div>
 
   <script>
+    /* ====================================================
+       Connect Four Game Engine & Integration Script
+       ==================================================== */
     const ROWS = 6;
     const COLS = 7;
-    let currentPlayer = 'red';
-    let boardState = [];
-    let gameActive = true;
 
-    const boardElement = document.getElementById('board');
-    const statusElement = document.getElementById('status');
+    // Board state: 0 = empty, 1 = Red, 2 = Yellow
+    let board = [];
+    let moveHistory = [];
+    let currentPlayer = 1;
+    let gameOver = false;
+    let scores = { 1: 0, 2: 0 };
+    let aiLocked = false;
+
+    // Audio SFX Synthesis
+    function playBeep(freq, type = 'sine', duration = 0.08) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.06, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + duration);
+      } catch (e) {}
+    }
 
     function initBoard() {
-      boardElement.innerHTML = '';
-      boardState = Array(ROWS).fill(null).map(() => Array(COLS).fill(null));
-      
+      board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+      moveHistory = [];
+      gameOver = false;
+      aiLocked = false;
+      currentPlayer = parseInt(document.getElementById('startingPlayer').value, 10) || 1;
+
+      renderBoard();
+      updateUI();
+      logAction('New match initialized.');
+    }
+
+    function renderBoard() {
+      const dropRow = document.getElementById('dropRow');
+      const grid = document.getElementById('boardGrid');
+      dropRow.innerHTML = '';
+      grid.innerHTML = '';
+
+      // Column drop trigger buttons
+      for (let c = 0; c < COLS; c++) {
+        const btn = document.createElement('button');
+        btn.className = 'c4-drop-btn';
+        btn.innerHTML = '&#9660;';
+        btn.title = `Drop in column ${c + 1}`;
+        btn.disabled = gameOver || isColumnFull(c) || aiLocked;
+        btn.addEventListener('click', () => handleHumanDrop(c));
+        dropRow.appendChild(btn);
+      }
+
+      // Slot cells
       for (let r = 0; r < ROWS; r++) {
         for (let c = 0; c < COLS; c++) {
-          const cell = document.createElement('div');
-          cell.classList.add('c4-cell');
-          cell.dataset.row = r;
-          cell.dataset.col = c;
-          cell.addEventListener('click', () => handleDrop(c));
-          boardElement.appendChild(cell);
+          const slot = document.createElement('div');
+          slot.className = 'c4-slot';
+          slot.dataset.row = r;
+          slot.dataset.col = c;
+          slot.addEventListener('click', () => {
+            if (!gameOver && !aiLocked) handleHumanDrop(c);
+          });
+
+          const val = board[r][c];
+          if (val !== 0) {
+            const disc = document.createElement('div');
+            disc.className = `c4-disc ${val === 1 ? 'disc-red' : 'disc-yellow'}`;
+            slot.appendChild(disc);
+          }
+
+          grid.appendChild(slot);
         }
       }
     }
 
-    function handleDrop(col) {
-      if (!gameActive) return;
+    function isColumnFull(col) {
+      return board[0][col] !== 0;
+    }
 
+    function getLowestEmptyRow(col) {
       for (let r = ROWS - 1; r >= 0; r--) {
-        if (!boardState[r][col]) {
-          boardState[r][col] = currentPlayer;
+        if (board[r][col] === 0) return r;
+      }
+      return -1;
+    }
+
+    function handleHumanDrop(col) {
+      if (gameOver || aiLocked || isColumnFull(col)) return;
+      executeDrop(col);
+
+      const mode = document.getElementById('opponentMode').value;
+      if (!gameOver && mode.startsWith('ai-') && currentPlayer === 2) {
+        aiLocked = true;
+        updateUI();
+        setTimeout(() => {
+          makeAIMove(mode);
+          aiLocked = false;
           updateUI();
-          
-          if (checkWin(r, col)) {
-            statusElement.innerText = `${currentPlayer === 'red' ? 'Red' : 'Yellow'} Wins!`;
-            gameActive = false;
-            return;
-          }
+        }, 400);
+      }
+    }
 
-          if (checkDraw()) {
-            statusElement.innerText = "It's a Draw!";
-            statusElement.style.color = "var(--text-main)";
-            gameActive = false;
-            return;
-          }
+    function executeDrop(col) {
+      const r = getLowestEmptyRow(col);
+      if (r === -1) return false;
 
-          currentPlayer = currentPlayer === 'red' ? 'yellow' : 'red';
-          statusElement.innerText = `${currentPlayer === 'red' ? 'Red' : 'Yellow'}'s Turn`;
-          statusElement.style.color = currentPlayer === 'red' ? '#ff4757' : '#f1c40f';
+      board[r][col] = currentPlayer;
+      moveHistory.push({ row: r, col, player: currentPlayer });
+      playBeep(currentPlayer === 1 ? 380 : 480, 'sine', 0.1);
+
+      logAction(`${currentPlayer === 1 ? 'Red' : 'Yellow'} played col ${col + 1}`);
+
+      const winInfo = checkWin(r, col, currentPlayer);
+      if (winInfo) {
+        handleVictory(currentPlayer, winInfo);
+      } else if (moveHistory.length === ROWS * COLS) {
+        handleDraw();
+      } else {
+        currentPlayer = currentPlayer === 1 ? 2 : 1;
+      }
+
+      renderBoard();
+      updateUI();
+      return true;
+    }
+
+    function checkWin(r, c, player) {
+      const directions = [
+        [[0, 1], [0, -1]],  // Horizontal
+        [[1, 0], [-1, 0]],  // Vertical
+        [[1, 1], [-1, -1]],  // Diagonal \
+        [[1, -1], [-1, 1]]  // Diagonal /
+      ];
+
+      for (const dir of directions) {
+        let matching = [{ r, c }];
+        for (const [dr, dc] of dir) {
+          let currR = r + dr;
+          let currC = c + dc;
+          while (
+            currR >= 0 && currR < ROWS &&
+            currC >= 0 && currC < COLS &&
+            board[currR][currC] === player
+          ) {
+            matching.push({ r: currR, c: currC });
+            currR += dr;
+            currC += dc;
+          }
+        }
+        if (matching.length >= 4) return matching;
+      }
+      return null;
+    }
+
+    function handleVictory(player, winningSlots) {
+      gameOver = true;
+      scores[player]++;
+      playBeep(650, 'triangle', 0.25);
+
+      const badge = document.getElementById('matchBadge');
+      badge.textContent = `${player === 1 ? 'Red' : 'Yellow'} Wins!`;
+      badge.style.background = player === 1 ? '#c62828' : '#f57f17';
+
+      logAction(`Game Over: ${player === 1 ? 'Red' : 'Yellow'} connects 4!`);
+
+      // Highlight winning discs
+      setTimeout(() => {
+        for (const { r, c } of winningSlots) {
+          const slot = document.querySelector(`.c4-slot[data-row="${r}"][data-col="${c}"]`);
+          if (slot && slot.firstChild) {
+            slot.firstChild.classList.add('winning-disc');
+          }
+        }
+      }, 50);
+    }
+
+    function handleDraw() {
+      gameOver = true;
+      document.getElementById('matchBadge').textContent = 'Match Draw!';
+      document.getElementById('matchBadge').style.background = '#555';
+      logAction('Match ended in a stalemate.');
+    }
+
+    function makeAIMove(mode) {
+      if (gameOver) return;
+
+      const validCols = [];
+      for (let c = 0; c < COLS; c++) {
+        if (!isColumnFull(c)) validCols.push(c);
+      }
+      if (validCols.length === 0) return;
+
+      let chosenCol = validCols[0];
+
+      // 1. Can AI win in 1 move?
+      for (const c of validCols) {
+        const r = getLowestEmptyRow(c);
+        board[r][c] = 2;
+        if (checkWin(r, c, 2)) {
+          board[r][c] = 0;
+          executeDrop(c);
           return;
         }
+        board[r][c] = 0;
       }
+
+      // 2. Must AI block human immediate win?
+      for (const c of validCols) {
+        const r = getLowestEmptyRow(c);
+        board[r][c] = 1;
+        if (checkWin(r, c, 1)) {
+          board[r][c] = 0;
+          executeDrop(c);
+          return;
+        }
+        board[r][c] = 0;
+      }
+
+      if (mode === 'ai-hard') {
+        // Prefer center column or strategic moves
+        const centerPreference = [3, 2, 4, 1, 5, 0, 6];
+        for (const c of centerPreference) {
+          if (validCols.includes(c)) {
+            // Avoid setting up opponent win above this row
+            const r = getLowestEmptyRow(c);
+            if (r > 0) {
+              board[r - 1][c] = 1;
+              const opponentCouldWin = checkWin(r - 1, c, 1);
+              board[r - 1][c] = 0;
+              if (opponentCouldWin && validCols.length > 1) continue;
+            }
+            chosenCol = c;
+            break;
+          }
+        }
+      } else {
+        // Casual: pick random valid column
+        chosenCol = validCols[Math.floor(Math.random() * validCols.length)];
+      }
+
+      executeDrop(chosenCol);
+    }
+
+    function undoLastMove() {
+      if (moveHistory.length === 0 || aiLocked) return;
+
+      const isAi = document.getElementById('opponentMode').value.startsWith('ai-');
+      const stepsToUndo = (isAi && moveHistory.length >= 2 && !gameOver) ? 2 : 1;
+
+      for (let i = 0; i < stepsToUndo; i++) {
+        if (moveHistory.length === 0) break;
+        const last = moveHistory.pop();
+        board[last.row][last.col] = 0;
+        currentPlayer = last.player;
+      }
+
+      gameOver = false;
+      document.getElementById('matchBadge').textContent = 'Round In Progress';
+      document.getElementById('matchBadge').style.background = 'var(--bg-component)';
+
+      renderBoard();
+      updateUI();
+      logAction('Undid last move.');
     }
 
     function updateUI() {
-      for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
-          const cell = document.querySelector(`.c4-cell[data-row='${r}'][data-col='${c}']`);
-          cell.className = 'c4-cell';
-          if (boardState[r][c]) {
-            cell.classList.add(`c4-${boardState[r][c]}`);
-          }
-        }
+      const statusBox = document.getElementById('statusBox');
+      const p1Card = document.getElementById('p1Card');
+      const p2Card = document.getElementById('p2Card');
+
+      if (!gameOver) {
+        statusBox.textContent = `${currentPlayer === 1 ? 'Red' : 'Yellow'}'s Turn`;
+        p1Card.classList.toggle('active-timer', currentPlayer === 1);
+        p2Card.classList.toggle('active-timer', currentPlayer === 2);
+      } else {
+        statusBox.textContent = 'Game Concluded';
+        p1Card.classList.remove('active-timer');
+        p2Card.classList.remove('active-timer');
+      }
+
+      document.getElementById('p1Score').textContent = `Wins: ${scores[1]}`;
+      document.getElementById('p2Score').textContent = `Wins: ${scores[2]}`;
+      document.getElementById('remainingSlotsText').textContent = `Discs on Board: ${moveHistory.length} / 42`;
+      document.getElementById('turnCountText').textContent = `Total Moves: ${moveHistory.length}`;
+      document.getElementById('undoBtn').disabled = moveHistory.length === 0 || aiLocked;
+    }
+
+    function logAction(msg) {
+      const stream = document.getElementById('logStream');
+      const item = document.createElement('div');
+      item.className = 'log-entry';
+      item.textContent = msg;
+      stream.prepend(item);
+      while (stream.children.length > 20) {
+        stream.removeChild(stream.lastChild);
       }
     }
 
-    function checkWin(row, col) {
-      const directions = [
-        [ [0, -1], [0, 1] ],   // Horizontal
-        [ [-1, 0], [1, 0] ],   // Vertical 
-        [ [-1, -1], [1, 1] ],  // Diagonal \ 
-        [ [-1, 1], [1, -1] ]   // Diagonal / 
-      ];
+    // Event Listeners
+    document.getElementById('resetBtn').addEventListener('click', initBoard);
+    document.getElementById('undoBtn').addEventListener('click', undoLastMove);
+    document.getElementById('opponentMode').addEventListener('change', initBoard);
+    document.getElementById('startingPlayer').addEventListener('change', initBoard);
 
-      for (let dir of directions) {
-        let count = 1;
-        for (let step of dir) {
-          let r = row + step[0];
-          let c = col + step[1];
-          while (r >= 0 && r < ROWS && c >= 0 && c < COLS && boardState[r][c] === currentPlayer) {
-            count++;
-            r += step[0];
-            c += step[1];
-          }
-        }
-        if (count >= 4) return true;
-      }
-      return false;
-    }
-
-    function checkDraw() {
-      return boardState[0].every(cell => cell !== null);
-    }
-
-    function resetGame() {
-      currentPlayer = 'red';
-      gameActive = true;
-      statusElement.innerText = "Red's Turn";
-      statusElement.style.color = "#ff4757";
-      initBoard();
-    }
-
+    // Initial boot
     initBoard();
   </script>
 </body>

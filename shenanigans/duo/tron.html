@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OWS - TRON Light Cycles</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    /* ----------------------------------------------------
+       TRON Light Cycles Layout & Neon Grid Stage
+       ---------------------------------------------------- */
+    .tron-arena-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      width: 100%;
+      height: 100%;
+      position: relative;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .canvas-stage {
+      position: relative;
+      background: #030712;
+      border: 4px solid var(--bg-component);
+      border-radius: 10px;
+      box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.95), 0 0 20px rgba(0, 240, 255, 0.15);
+      line-height: 0;
+      overflow: hidden;
+    }
+
+    #tronCanvas {
+      display: block;
+      width: clamp(300px, 70vh, 52vw);
+      aspect-ratio: 1 / 1;
+      background: #050811;
+    }
+
+    .match-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(3, 7, 18, 0.92);
+      backdrop-filter: blur(5px);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      gap: 14px;
+      text-align: center;
+      padding: 20px;
+    }
+
+    .match-overlay.active {
+      display: flex;
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .match-overlay h2 {
+      font-size: 2.2rem;
+      font-weight: 800;
+      margin: 0;
+      text-shadow: 0 0 12px currentColor;
+    }
+
+    .match-overlay p {
+      color: var(--text-muted);
+      font-size: 1rem;
+    }
+
+    .guidelines-box {
+      background: var(--bg-component);
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      line-height: 1.45;
+      box-shadow: var(--shadow-subtle);
+      border-left: 3px solid var(--primary-color);
+    }
+
+    .key-hint {
+      display: inline-block;
+      padding: 2px 6px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 4px;
+      font-size: 0.72rem;
+      font-family: monospace;
+      color: #fff;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 0;
+      font-size: 0.82rem;
+    }
+
+    .stat-val {
+      font-weight: bold;
+      font-family: 'Courier New', Courier, monospace;
+    }
+
+    .boost-bar-wrap {
+      width: 100%;
+      height: 8px;
+      background: #111827;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-top: 4px;
+      border: 1px solid #374151;
+    }
+
+    .boost-fill {
+      height: 100%;
+      width: 100%;
+      transition: width 0.1s linear;
+    }
+
+    .log-stream {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 130px;
+      overflow-y: auto;
+      font-size: 0.75rem;
+      margin-top: 8px;
+      padding-right: 4px;
+    }
+
+    .log-entry {
+      background: rgba(0, 0, 0, 0.3);
+      padding: 4px 6px;
+      border-radius: 4px;
+      border-left: 2px solid var(--primary-color);
+      color: var(--text-main);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Navigation injected via shared script -->
+  <script src="/nav.js" defer></script>
+  <div id="nav-placeholder"></div>
+
+
+  <div class="split-layout">
+    <!-- LEFT PANEL: Controls, Rules & Settings -->
+    <aside class="side-panel">
+      <h1>TRON Duel</h1>
+
+      <div class="status-box" id="statusBox">Cut off your opponent!</div>
+
+      <!-- Scoreboard -->
+      <div class="timers-container">
+        <div id="p1Card" class="timer active-timer">
+          <span class="timer-label" style="color: #00f0ff;">P1 (Cyan)</span>
+          <span class="time-text" id="p1Wins">Wins: 0</span>
+        </div>
+        <div id="p2Card" class="timer">
+          <span class="timer-label" style="color: #ff9900;">P2 (Orange)</span>
+          <span class="time-text" id="p2Wins">Wins: 0</span>
+        </div>
+      </div>
+
+      <!-- Settings Box -->
+      <div class="setup-box">
+        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <label for="roundLimit">First To:</label>
+          <select id="roundLimit">
+            <option value="3" selected>3 Rounds</option>
+            <option value="5">5 Rounds</option>
+            <option value="1">Sudden Death (1)</option>
+          </select>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <label for="cycleSpeed">Grid Speed:</label>
+          <select id="cycleSpeed">
+            <option value="fast" selected>Fast (Turbo)</option>
+            <option value="normal">Normal</option>
+            <option value="insane">Hyper</option>
+          </select>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <label for="wallRule">Perimeter Walls:</label>
+          <select id="wallRule">
+            <option value="solid" selected>Solid (Fatal)</option>
+            <option value="wrap">Wrap-Around</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Guidelines Box -->
+      <div class="guidelines-box">
+        <strong>Controls & Boost:</strong>
+        <ul style="margin: 4px 0 6px 16px; color: var(--text-muted);">
+          <li><strong>Player 1 (Cyan)</strong>: <span class="key-hint">W</span> <span class="key-hint">A</span> <span class="key-hint">S</span> <span class="key-hint">D</span> • <span class="key-hint">Space</span> Boost</li>
+          <li><strong>Player 2 (Orange)</strong>: <span class="key-hint">▲</span> <span class="key-hint">◄</span> <span class="key-hint">▼</span> <span class="key-hint">►</span> • <span class="key-hint">Enter</span> / <span class="key-hint">NumpadEnter</span> Boost</li>
+          <li><span class="key-hint">P</span> : Pause / Resume</li>
+        </ul>
+        <p style="font-size: 0.74rem; color: #888; margin-top: 4px;">
+          Trailing light walls are solid lethal barriers. Hold your boost button for emergency acceleration!
+        </p>
+      </div>
+
+      <!-- Actions -->
+      <button id="pauseBtn">Pause Match</button>
+      <button id="undoBtn">Clear Arena Trail</button>
+      <button id="resetBtn">Reset Tournament</button>
+    </aside>
+
+    <!-- CENTER & RIGHT: Grid Stage & Telemetry -->
+    <div class="board-and-material">
+      <main class="game-container" style="background: #000;">
+        <div class="tron-arena-wrap">
+          <div class="canvas-stage">
+            <canvas id="tronCanvas" width="600" height="600"></canvas>
+          </div>
+
+          <!-- Victory / Defeat Overlay -->
+          <div class="match-overlay" id="matchOverlay">
+            <h2 id="overlayTitle">Cycle Derezed</h2>
+            <p id="overlayMessage">Player 1 wins round!</p>
+            <button id="overlayRestartBtn">Next Round</button>
+          </div>
+        </div>
+      </main>
+
+      <!-- Right Meta Panel -->
+      <aside class="material-panel">
+        <h2>Grid Telemetry</h2>
+        <div class="material-status" id="matchBadge">Round 1</div>
+
+        <div class="captured-section">
+          <h3>P1 Boost (Cyan)</h3>
+          <div class="stat-row">
+            <span>Energy:</span>
+            <span class="stat-val" id="p1BoostVal" style="color:#00f0ff;">100%</span>
+          </div>
+          <div class="boost-bar-wrap">
+            <div class="boost-fill" id="p1BoostFill" style="background: #00f0ff;"></div>
+          </div>
+        </div>
+
+        <div class="captured-section">
+          <h3>P2 Boost (Orange)</h3>
+          <div class="stat-row">
+            <span>Energy:</span>
+            <span class="stat-val" id="p2BoostVal" style="color:#ff9900;">100%</span>
+          </div>
+          <div class="boost-bar-wrap">
+            <div class="boost-fill" id="p2BoostFill" style="background: #ff9900;"></div>
+          </div>
+        </div>
+
+        <div class="captured-section">
+          <h3>Match Stats</h3>
+          <div class="stat-row"><span>Round Time:</span><span class="stat-val" id="roundTimerVal">0.0s</span></div>
+          <div class="stat-row"><span>Grid Density:</span><span class="stat-val" id="trailCountVal">0 px</span></div>
+        </div>
+
+        <div class="captured-section">
+          <h3>Arena Feed</h3>
+          <div class="log-stream" id="logStream"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    /* ====================================================
+       TRON Light Cycles Game Engine
+       High-performance 600x600 neon grid simulation
+       ==================================================== */
+    const canvas = document.getElementById('tronCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const GRID_SIZE = 600;
+    const CELL = 4; // Step resolution
+    const COLS = GRID_SIZE / CELL;
+    const ROWS = GRID_SIZE / CELL;
+
+    // Grid tracking: 0 = empty, 1 = P1 trail, 2 = P2 trail
+    let grid = new Uint8Array(COLS * ROWS);
+
+    let round = 1;
+    let p1Wins = 0;
+    let p2Wins = 0;
+    let isPaused = false;
+    let isRoundOver = false;
+    let roundStartTime = 0;
+    let totalTrailPixels = 0;
+    let animId = null;
+
+    const p1 = {
+      id: 1,
+      name: 'Player 1',
+      color: '#00f0ff',
+      glow: 'rgba(0, 240, 255, 0.6)',
+      x: 30, // in grid coords
+      y: ROWS / 2,
+      dx: 1,
+      dy: 0,
+      nextDx: 1,
+      nextDy: 0,
+      boost: 100,
+      boosting: false,
+      alive: true
+    };
+
+    const p2 = {
+      id: 2,
+      name: 'Player 2',
+      color: '#ff9900',
+      glow: 'rgba(255, 153, 0, 0.6)',
+      x: COLS - 30,
+      y: ROWS / 2,
+      dx: -1,
+      dy: 0,
+      nextDx: -1,
+      nextDy: 0,
+      boost: 100,
+      boosting: false,
+      alive: true
+    };
+
+    // Synthesizer
+    function playTone(freq, type = 'sine', duration = 0.08, gainVal = 0.05) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const audioCtx = new AudioCtx();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function initRound() {
+      grid.fill(0);
+      totalTrailPixels = 0;
+
+      p1.x = 25;
+      p1.y = Math.floor(ROWS / 2);
+      p1.dx = 1;
+      p1.dy = 0;
+      p1.nextDx = 1;
+      p1.nextDy = 0;
+      p1.boost = 100;
+      p1.boosting = false;
+      p1.alive = true;
+
+      p2.x = COLS - 26;
+      p2.y = Math.floor(ROWS / 2);
+      p2.dx = -1;
+      p2.dy = 0;
+      p2.nextDx = -1;
+      p2.nextDy = 0;
+      p2.boost = 100;
+      p2.boosting = false;
+      p2.alive = true;
+
+      isRoundOver = false;
+      isPaused = false;
+      roundStartTime = Date.now();
+
+      document.getElementById('matchOverlay').classList.remove('active');
+      document.getElementById('matchBadge').textContent = `Round ${round}`;
+      document.getElementById('matchBadge').style.background = 'var(--bg-component)';
+      document.getElementById('pauseBtn').textContent = 'Pause Match';
+
+      drawGridBackground();
+      logAction(`Round ${round} initialized. Enter the Grid!`);
+      updateUI();
+
+      if (animId) cancelAnimationFrame(animId);
+      lastStepTime = performance.now();
+      animId = requestAnimationFrame(gameLoop);
+    }
+
+    function resetTournament() {
+      p1Wins = 0;
+      p2Wins = 0;
+      round = 1;
+      initRound();
+    }
+
+    // Input listening
+    const keysActive = new Set();
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Enter', 'NumpadEnter'].includes(e.code)) {
+        e.preventDefault();
+      }
+      keysActive.add(e.code);
+
+      if (e.code === 'KeyP') togglePause();
+
+      // P1 Steering (WASD - prevents 180 snapback)
+      if (e.code === 'KeyW' && p1.dy === 0) { p1.nextDx = 0; p1.nextDy = -1; }
+      if (e.code === 'KeyS' && p1.dy === 0) { p1.nextDx = 0; p1.nextDy = 1; }
+      if (e.code === 'KeyA' && p1.dx === 0) { p1.nextDx = -1; p1.nextDy = 0; }
+      if (e.code === 'KeyD' && p1.dx === 0) { p1.nextDx = 1; p1.nextDy = 0; }
+
+      // P2 Steering (Arrows - prevents 180 snapback)
+      if (e.code === 'ArrowUp' && p2.dy === 0) { p2.nextDx = 0; p2.nextDy = -1; }
+      if (e.code === 'ArrowDown' && p2.dy === 0) { p2.nextDx = 0; p2.nextDy = 1; }
+      if (e.code === 'ArrowLeft' && p2.dx === 0) { p2.nextDx = -1; p2.nextDy = 0; }
+      if (e.code === 'ArrowRight' && p2.dx === 0) { p2.nextDx = 1; p2.nextDy = 0; }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keysActive.delete(e.code);
+    });
+
+    function getBaseInterval() {
+      const mode = document.getElementById('cycleSpeed').value;
+      if (mode === 'insane') return 24;
+      if (mode === 'fast') return 36;
+      return 50; // normal
+    }
+
+    let lastStepTime = 0;
+    function gameLoop(currentTime) {
+      if (!isPaused && !isRoundOver) {
+        // Boost checking
+        p1.boosting = keysActive.has('Space') && p1.boost > 0;
+        p2.boosting = (keysActive.has('Enter') || keysActive.has('NumpadEnter')) && p2.boost > 0;
+
+        if (p1.boosting) p1.boost = Math.max(0, p1.boost - 0.7);
+        else p1.boost = Math.min(100, p1.boost + 0.15);
+
+        if (p2.boosting) p2.boost = Math.max(0, p2.boost - 0.7);
+        else p2.boost = Math.min(100, p2.boost + 0.15);
+
+        const delta = currentTime - lastStepTime;
+        const interval = getBaseInterval();
+
+        if (delta >= interval) {
+          stepSimulation();
+          lastStepTime = currentTime;
+          updateUI();
+        }
+      }
+
+      animId = requestAnimationFrame(gameLoop);
+    }
+
+    function stepSimulation() {
+      // Apply buffered directions
+      p1.dx = p1.nextDx;
+      p1.dy = p1.nextDy;
+      p2.dx = p2.nextDx;
+      p2.dy = p2.nextDy;
+
+      // Handle dual-speed boosting: fast players take 2 steps per tick
+      const stepsP1 = p1.boosting ? 2 : 1;
+      const stepsP2 = p2.boosting ? 2 : 1;
+      const maxSteps = Math.max(stepsP1, stepsP2);
+
+      const wrapAllowed = document.getElementById('wallRule').value === 'wrap';
+
+      for (let s = 0; s < maxSteps; s++) {
+        let p1Moved = false;
+        let p2Moved = false;
+
+        if (s < stepsP1 && p1.alive) {
+          advancePlayer(p1, wrapAllowed);
+          p1Moved = true;
+        }
+
+        if (s < stepsP2 && p2.alive) {
+          advancePlayer(p2, wrapAllowed);
+          p2Moved = true;
+        }
+
+        // Check head-to-head collision
+        if (p1.alive && p2.alive && p1.x === p2.x && p1.y === p2.y) {
+          p1.alive = false;
+          p2.alive = false;
+        }
+
+        if (!p1.alive || !p2.alive) {
+          handleRoundEnd();
+          break;
+        }
+      }
+    }
+
+    function advancePlayer(p, wrap) {
+      // Stamp trail on current spot
+      const currentIndex = p.y * COLS + p.x;
+      grid[currentIndex] = p.id;
+      drawTrailPixel(p.x, p.y, p.color, p.glow);
+      totalTrailPixels++;
+
+      // Move forward
+      let nextX = p.x + p.dx;
+      let nextY = p.y + p.dy;
+
+      if (wrap) {
+        if (nextX < 0) nextX = COLS - 1;
+        if (nextX >= COLS) nextX = 0;
+        if (nextY < 0) nextY = ROWS - 1;
+        if (nextY >= ROWS) nextY = 0;
+      } else {
+        if (nextX < 0 || nextX >= COLS || nextY < 0 || nextY >= ROWS) {
+          p.alive = false;
+          playTone(120, 'sawtooth', 0.35, 0.08);
+          return;
+        }
+      }
+
+      // Check collision against existing light trails
+      const nextIndex = nextY * COLS + nextX;
+      if (grid[nextIndex] !== 0) {
+        p.alive = false;
+        playTone(110, 'sawtooth', 0.35, 0.09);
+        return;
+      }
+
+      p.x = nextX;
+      p.y = nextY;
+      drawCycleHead(p);
+    }
+
+    function drawGridBackground() {
+      ctx.fillStyle = '#050811';
+      ctx.fillRect(0, 0, GRID_SIZE, GRID_SIZE);
+
+      // Subtle neon grid lines
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.04)';
+      ctx.lineWidth = 1;
+      const step = CELL * 5;
+      for (let x = 0; x <= GRID_SIZE; x += step) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, GRID_SIZE); ctx.stroke();
+      }
+      for (let y = 0; y <= GRID_SIZE; y += step) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(GRID_SIZE, y); ctx.stroke();
+      }
+    }
+
+    function drawTrailPixel(gx, gy, color, glow) {
+      const px = gx * CELL;
+      const py = gy * CELL;
+
+      ctx.save();
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = 6;
+      ctx.fillStyle = color;
+      ctx.fillRect(px, py, CELL, CELL);
+      ctx.restore();
+    }
+
+    function drawCycleHead(p) {
+      const px = p.x * CELL;
+      const py = p.y * CELL;
+
+      ctx.save();
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = p.glow;
+      ctx.shadowBlur = 10;
+      ctx.fillRect(px - 1, py - 1, CELL + 2, CELL + 2);
+      ctx.restore();
+    }
+
+    function handleRoundEnd() {
+      if (isRoundOver) return;
+      isRoundOver = true;
+
+      const requiredWins = parseInt(document.getElementById('roundLimit').value, 10);
+      let roundWinner = null;
+
+      if (p1.alive && !p2.alive) {
+        p1Wins++;
+        roundWinner = p1;
+      } else if (p2.alive && !p1.alive) {
+        p2Wins++;
+        roundWinner = p2;
+      }
+
+      updateUI();
+
+      if (p1Wins >= requiredWins || p2Wins >= requiredWins) {
+        const champ = p1Wins >= requiredWins ? p1.name : p2.name;
+        const champColor = p1Wins >= requiredWins ? p1.color : p2.color;
+        document.getElementById('overlayTitle').textContent = `${champ} Victorious!`;
+        document.getElementById('overlayTitle').style.color = champColor;
+        document.getElementById('overlayMessage').textContent = `Dominates tournament ${p1Wins} - ${p2Wins}!`;
+        document.getElementById('overlayRestartBtn').textContent = 'New Tournament';
+        document.getElementById('matchOverlay').classList.add('active');
+        document.getElementById('matchBadge').textContent = 'Grid Champion';
+        document.getElementById('matchBadge').style.background = champColor;
+        document.getElementById('matchBadge').style.color = '#000';
+        logAction(`Tournament Concluded: ${champ} wins!`);
+        p1Wins = 0;
+        p2Wins = 0;
+        round = 1;
+      } else {
+        const title = roundWinner ? `${roundWinner.name} Wins Round!` : 'Mutual Grid Derezzing!';
+        const color = roundWinner ? roundWinner.color : '#ff4444';
+        document.getElementById('overlayTitle').textContent = title;
+        document.getElementById('overlayTitle').style.color = color;
+        document.getElementById('overlayMessage').textContent = `Series: P1 (${p1Wins}) — P2 (${p2Wins})`;
+        document.getElementById('overlayRestartBtn').textContent = 'Next Round';
+        document.getElementById('matchOverlay').classList.add('active');
+        logAction(roundWinner ? `${roundWinner.name} trapped opponent in Round ${round}.` : 'Mutual crash draw.');
+        round++;
+      }
+    }
+
+    function updateUI() {
+      document.getElementById('p1Wins').textContent = `Wins: ${p1Wins}`;
+      document.getElementById('p2Wins').textContent = `Wins: ${p2Wins}`;
+
+      document.getElementById('p1BoostVal').textContent = `${Math.round(p1.boost)}%`;
+      document.getElementById('p1BoostFill').style.width = `${p1.boost}%`;
+
+      document.getElementById('p2BoostVal').textContent = `${Math.round(p2.boost)}%`;
+      document.getElementById('p2BoostFill').style.width = `${p2.boost}%`;
+
+      const elapsed = isRoundOver ? 0 : ((Date.now() - roundStartTime) / 1000).toFixed(1);
+      document.getElementById('roundTimerVal').textContent = `${elapsed}s`;
+      document.getElementById('trailCountVal').textContent = `${totalTrailPixels * CELL} px`;
+
+      document.getElementById('p1Card').classList.toggle('active-timer', p1Wins >= p2Wins);
+      document.getElementById('p2Card').classList.toggle('active-timer', p2Wins > p1Wins);
+    }
+
+    function logAction(msg) {
+      const stream = document.getElementById('logStream');
+      const item = document.createElement('div');
+      item.className = 'log-entry';
+      item.textContent = msg;
+      stream.prepend(item);
+      while (stream.children.length > 20) stream.removeChild(stream.lastChild);
+    }
+
+    function togglePause() {
+      if (isRoundOver) return;
+      isPaused = !isPaused;
+      document.getElementById('pauseBtn').textContent = isPaused ? 'Resume Match' : 'Pause Match';
+      document.getElementById('statusBox').textContent = isPaused ? 'Match Paused' : 'Cut off your opponent!';
+      logAction(isPaused ? 'Grid paused.' : 'Grid resumed.');
+    }
+
+    // Action Buttons
+    document.getElementById('pauseBtn').addEventListener('click', togglePause);
+    document.getElementById('resetBtn').addEventListener('click', resetTournament);
+    document.getElementById('undoBtn').addEventListener('click', initRound);
+    document.getElementById('overlayRestartBtn').addEventListener('click', () => {
+      document.getElementById('matchOverlay').classList.remove('active');
+      initRound();
+    });
+    document.getElementById('cycleSpeed').addEventListener('change', initRound);
+    document.getElementById('roundLimit').addEventListener('change', resetTournament);
+
+    // Boot
+    initRound();
+  </script>
+</body>
+</html>

@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OWS - Duo Hangman</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    /* ----------------------------------------------------
+       Hangman 2-Player Game Specific Styles
+       ---------------------------------------------------- */
+    .hangman-arena {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      width: 100%;
+      height: 100%;
+      user-select: none;
+      gap: 16px;
+    }
+
+    .gallows-canvas-wrap {
+      background: #111111;
+      border: 3px solid var(--bg-component);
+      border-radius: 8px;
+      box-shadow: inset 0 0 20px rgba(0,0,0,0.8), 0 6px 18px rgba(0,0,0,0.5);
+      line-height: 0;
+      overflow: hidden;
+    }
+
+    #gallowsCanvas {
+      display: block;
+      width: clamp(240px, 38vh, 320px);
+      aspect-ratio: 1 / 1;
+      background: #0d0d0d;
+    }
+
+    /* Word Display Slots */
+    .word-slots {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      min-height: 52px;
+      padding: 8px 12px;
+    }
+
+    .letter-slot {
+      width: clamp(30px, 4.2vw, 44px);
+      height: clamp(38px, 5.5vh, 52px);
+      border-bottom: 4px solid var(--primary-color);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(1.4rem, 2.5vh, 2rem);
+      font-weight: 800;
+      font-family: 'Courier New', Courier, monospace;
+      color: var(--text-main);
+      text-transform: uppercase;
+      background: rgba(255, 255, 255, 0.04);
+      border-radius: 4px 4px 0 0;
+      transition: all 0.2s ease;
+    }
+
+    .letter-slot.revealed {
+      background: rgba(0, 122, 204, 0.2);
+      border-bottom-color: #00d8f6;
+      animation: popSlot 0.25s ease-out;
+    }
+
+    .letter-slot.space-slot {
+      width: 18px;
+      border-bottom: none;
+      background: transparent;
+    }
+
+    @keyframes popSlot {
+      0% { transform: scale(0.8); }
+      70% { transform: scale(1.15); }
+      100% { transform: scale(1); }
+    }
+
+    /* On-Screen Keyboard */
+    .keyboard-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: 100%;
+      max-width: 520px;
+    }
+
+    .kb-row {
+      display: flex;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .kb-key {
+      padding: 10px 0;
+      flex: 1;
+      max-width: 44px;
+      background: var(--bg-component);
+      color: #fff;
+      border: 1px solid #555;
+      border-radius: 6px;
+      font-size: 1rem;
+      font-weight: bold;
+      cursor: pointer;
+      text-transform: uppercase;
+      transition: all 0.15s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .kb-key:hover:not(:disabled) {
+      background: var(--primary-color);
+      transform: translateY(-2px);
+    }
+
+    .kb-key:active:not(:disabled) {
+      transform: scale(0.95);
+    }
+
+    .kb-key:disabled {
+      opacity: 0.28;
+      cursor: not-allowed;
+      border-color: #333;
+      transform: none;
+    }
+
+    .kb-key.hit {
+      background: #27ae60 !important;
+      border-color: #2ecc71;
+      color: #fff;
+      opacity: 0.9 !important;
+    }
+
+    .kb-key.miss {
+      background: #c0392b !important;
+      border-color: #e74c3c;
+      color: #fff;
+      opacity: 0.5 !important;
+    }
+
+    /* Secret Word Entry Modal Overlay */
+    .word-entry-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(15, 15, 15, 0.92);
+      backdrop-filter: blur(5px);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 24px;
+      text-align: center;
+      gap: 14px;
+    }
+
+    .word-entry-overlay.active {
+      display: flex;
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .secret-input-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: 100%;
+      max-width: 380px;
+    }
+
+    .secret-input-wrap input {
+      padding: 12px 16px;
+      border-radius: 6px;
+      border: 2px solid var(--primary-color);
+      background: var(--bg-dark);
+      color: #fff;
+      font-size: 1.2rem;
+      text-align: center;
+      font-weight: bold;
+      letter-spacing: 0.1em;
+      outline: none;
+    }
+
+    .secret-hint-input {
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid #555;
+      background: var(--bg-component);
+      color: #ccc;
+      font-size: 0.9rem;
+      text-align: center;
+      outline: none;
+    }
+
+    /* Guidelines / Helper */
+    .guidelines-box {
+      background: var(--bg-component);
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      line-height: 1.4;
+      box-shadow: var(--shadow-subtle);
+      border-left: 3px solid var(--primary-color);
+    }
+
+    .guidelines-box ul {
+      margin: 6px 0 0 16px;
+      color: var(--text-muted);
+    }
+
+    .key-hint {
+      display: inline-block;
+      padding: 2px 5px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 4px;
+      font-size: 0.72rem;
+      font-family: monospace;
+      color: #fff;
+    }
+
+    .log-stream {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 140px;
+      overflow-y: auto;
+      font-size: 0.78rem;
+      margin-top: 8px;
+      padding-right: 4px;
+    }
+
+    .log-entry {
+      background: rgba(0, 0, 0, 0.25);
+      padding: 4px 6px;
+      border-radius: 4px;
+      border-left: 2px solid var(--primary-color);
+      color: var(--text-main);
+    }
+
+    .lives-pip-container {
+      display: flex;
+      gap: 4px;
+      justify-content: center;
+      margin-top: 4px;
+    }
+
+    .live-pip {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #e74c3c;
+      transition: background 0.2s ease, transform 0.2s ease;
+    }
+
+    .live-pip.spent {
+      background: #444;
+      transform: scale(0.75);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Navigation injected via shared script -->
+  <script src="/nav.js" defer></script>
+  <div id="nav-placeholder"></div>
+
+  <div class="split-layout">
+    <!-- LEFT PANEL: Controls, Score & Guidelines -->
+    <aside class="side-panel">
+      <h1>Hangman</h1>
+
+      <div class="status-box" id="statusBox">Player 1: Set Secret Word</div>
+
+      <!-- Score & Series Tracker -->
+      <div class="timers-container">
+        <div id="p1ScoreCard" class="timer active-timer">
+          <span class="timer-label">P1 Wins</span>
+          <span class="time-text" id="p1WinsVal">0</span>
+        </div>
+        <div id="p2ScoreCard" class="timer">
+          <span class="timer-label">P2 Wins</span>
+          <span class="time-text" id="p2WinsVal">0</span>
+        </div>
+      </div>
+
+      <!-- Setup Box -->
+      <div class="setup-box">
+        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <label for="maxMistakesSelect">Max Mistakes:</label>
+          <select id="maxMistakesSelect">
+            <option value="6" selected>6 (Standard)</option>
+            <option value="8">8 (Casual)</option>
+            <option value="5">5 (Hardcore)</option>
+          </select>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <label for="turnRoleRule">Role Switch:</label>
+          <select id="turnRoleRule">
+            <option value="alternate" selected>Every Round</option>
+            <option value="winnerChooses">Winner Sets Word</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Guidelines Box -->
+      <div class="guidelines-box">
+        <strong>2-Player Showdown Rules:</strong>
+        <ul>
+          <li><strong>Role 1:</strong> Types a secret word and optional hint.</li>
+          <li><strong>Role 2:</strong> Guesses letters using keyboard or on-screen keys.</li>
+          <li>6 incorrect guesses completes the hangman and hands the point to the word setter.</li>
+          <li>Solve the word to claim the round victory!</li>
+        </ul>
+      </div>
+
+      <!-- Action Buttons -->
+      <button id="newWordBtn">Set New Word</button>
+      <button id="undoBtn">Quick Random Word</button>
+      <button id="resetMatchBtn">Reset Series</button>
+    </aside>
+
+    <!-- CENTER & RIGHT: Board Container + Material / Stats Panel -->
+    <div class="board-and-material">
+      <main class="game-container" style="background: #000; width: auto !important; min-width: 320px; max-width: 580px; position: relative;">
+        <div class="hangman-arena">
+          
+          <!-- Gallows Drawing Canvas -->
+          <div class="gallows-canvas-wrap">
+            <canvas id="gallowsCanvas" width="300" height="300"></canvas>
+          </div>
+
+          <!-- Secret Word Letter Slots -->
+          <div class="word-slots" id="wordSlots"></div>
+
+          <!-- Optional Hint Text -->
+          <div id="hintDisplay" style="color: var(--text-muted); font-size: 0.9rem; font-style: italic; min-height: 20px;"></div>
+
+          <!-- On-Screen Alphabet Keyboard -->
+          <div class="keyboard-grid" id="keyboardGrid"></div>
+        </div>
+
+        <!-- Secret Word Setter Modal Overlay -->
+        <div class="word-entry-overlay" id="wordEntryOverlay">
+          <h2 id="setterTitle" style="color: var(--primary-color);">Player 1: Set Secret Word</h2>
+          <p style="color: var(--text-muted); font-size: 0.9rem;">Player 2, look away while your opponent enters the word!</p>
+          <div class="secret-input-wrap">
+            <input type="password" id="secretWordInput" maxlength="24" placeholder="ENTER SECRET WORD" autocomplete="off">
+            <button id="toggleSecretVis" style="padding: 6px; font-size: 0.8rem; background: var(--bg-component); color: #ccc;">👁️ Show / Hide Word</button>
+            <input type="text" id="secretHintInput" maxlength="35" placeholder="Optional Hint (e.g. Movie, Animal)" class="secret-hint-input">
+            <button id="submitWordBtn" style="margin-top: 6px;">Lock In Word</button>
+          </div>
+        </div>
+
+        <!-- Round Over Overlay -->
+        <div class="word-entry-overlay" id="roundOverOverlay">
+          <h2 id="roundOverTitle">Word Solved!</h2>
+          <p id="roundOverSub" style="color: #fff; font-size: 1.1rem;"></p>
+          <p id="revealedWordText" style="color: var(--accent-orange); font-size: 1.3rem; font-weight: bold; font-family: monospace;"></p>
+          <button id="nextRoundBtn">Next Round</button>
+        </div>
+      </main>
+
+      <!-- Right Meta / Material Panel -->
+      <aside class="material-panel">
+        <h2>Match Telemetry</h2>
+        <div class="material-status" id="roleBadge">P1 Host • P2 Guessing</div>
+
+        <div class="captured-section">
+          <h3>Mistakes Remaining</h3>
+          <div class="lives-pip-container" id="livesPips"></div>
+          <p id="mistakesCounterText" style="text-align: center; margin-top: 6px; font-weight: bold; color: var(--text-muted);">0 / 6 Used</p>
+        </div>
+
+        <div class="captured-section">
+          <h3>Guessed Letters</h3>
+          <p id="missedLettersList" style="color: #e74c3c; font-family: monospace; font-size: 1.1rem; letter-spacing: 0.15em; min-height: 24px;">None</p>
+        </div>
+
+        <div class="captured-section">
+          <h3>Activity Log</h3>
+          <div class="log-stream" id="logStream"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    /* ====================================================
+       2-Player Hangman Showdown Engine
+       ==================================================== */
+    const canvas = document.getElementById('gallowsCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const wordSlots = document.getElementById('wordSlots');
+    const keyboardGrid = document.getElementById('keyboardGrid');
+    const hintDisplay = document.getElementById('hintDisplay');
+    const statusBox = document.getElementById('statusBox');
+    const roleBadge = document.getElementById('roleBadge');
+    const livesPips = document.getElementById('livesPips');
+    const mistakesCounterText = document.getElementById('mistakesCounterText');
+    const missedLettersList = document.getElementById('missedLettersList');
+    const logStream = document.getElementById('logStream');
+
+    const wordEntryOverlay = document.getElementById('wordEntryOverlay');
+    const secretWordInput = document.getElementById('secretWordInput');
+    const secretHintInput = document.getElementById('secretHintInput');
+    const submitWordBtn = document.getElementById('submitWordBtn');
+    const toggleSecretVis = document.getElementById('toggleSecretVis');
+    const setterTitle = document.getElementById('setterTitle');
+
+    const roundOverOverlay = document.getElementById('roundOverOverlay');
+    const roundOverTitle = document.getElementById('roundOverTitle');
+    const roundOverSub = document.getElementById('roundOverSub');
+    const revealedWordText = document.getElementById('revealedWordText');
+    const nextRoundBtn = document.getElementById('nextRoundBtn');
+
+    const p1WinsVal = document.getElementById('p1WinsVal');
+    const p2WinsVal = document.getElementById('p2WinsVal');
+    const p1ScoreCard = document.getElementById('p1ScoreCard');
+    const p2ScoreCard = document.getElementById('p2ScoreCard');
+
+    const maxMistakesSelect = document.getElementById('maxMistakesSelect');
+    const turnRoleRule = document.getElementById('turnRoleRule');
+
+    // Built-in emergency random words if players want instant play
+    const QUICK_WORDS = [
+      { word: "SHENANIGANS", hint: "Playful mischief" },
+      { word: "BOMBERMAN", hint: "Explosive classic arcade" },
+      { word: "BLACKJACK", hint: "Hit or stand on 17" },
+      { word: "CHECKMATE", hint: "King has no escape" },
+      { word: "ASTRONAUT", hint: "Cosmic explorer" },
+      { word: "SUBMARINE", hint: "Ocean depths vessel" },
+      { word: "KANGAROO", hint: "Australian jumper" },
+      { word: "CYBERPUNK", hint: "High tech, low life" }
+    ];
+
+    let hostPlayer = 1;      // Player setting the word
+    let guesserPlayer = 2;   // Player guessing the word
+    let p1Wins = 0;
+    let p2Wins = 0;
+
+    let secretWord = "";
+    let secretHint = "";
+    let guessedLetters = new Set();
+    let mistakes = 0;
+    let maxMistakes = 6;
+    let isRoundOver = false;
+
+    // Web Audio Synthesizer
+    function playTone(freq, type = 'sine', duration = 0.08, gainVal = 0.04) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const audioCtx = new AudioCtx();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function initKeyboard() {
+      keyboardGrid.innerHTML = '';
+      const rows = [
+        "QWERTYUIOP".split(''),
+        "ASDFGHJKL".split(''),
+        "ZXCVBNM".split('')
+      ];
+
+      rows.forEach(row => {
+        const rowDiv = document.createElement('div');
+        rowDiv.className = 'kb-row';
+        row.forEach(letter => {
+          const btn = document.createElement('button');
+          btn.className = 'kb-key';
+          btn.dataset.letter = letter;
+          btn.textContent = letter;
+          btn.addEventListener('click', () => handleGuess(letter));
+          rowDiv.appendChild(btn);
+        });
+        keyboardGrid.appendChild(rowDiv);
+      });
+    }
+
+    function openWordEntryModal() {
+      isRoundOver = false;
+      secretWordInput.value = '';
+      secretHintInput.value = '';
+      secretWordInput.type = 'password';
+      setterTitle.textContent = `Player ${hostPlayer}: Set Secret Word`;
+      setterTitle.style.color = hostPlayer === 1 ? '#3498db' : '#e67e22';
+      wordEntryOverlay.classList.add('active');
+      roundOverOverlay.classList.remove('active');
+      setTimeout(() => secretWordInput.focus(), 100);
+      statusBox.textContent = `Player ${hostPlayer} is setting the word...`;
+      updateRoleBadge();
+    }
+
+    function updateRoleBadge() {
+      roleBadge.textContent = `P${hostPlayer} Word Setter • P${guesserPlayer} Guesser`;
+      p1ScoreCard.classList.toggle('active-timer', guesserPlayer === 1);
+      p2ScoreCard.classList.toggle('active-timer', guesserPlayer === 2);
+    }
+
+    function startRound(word, hint = "") {
+      secretWord = word.trim().toUpperCase();
+      secretHint = hint.trim();
+      guessedLetters.clear();
+      mistakes = 0;
+      maxMistakes = parseInt(maxMistakesSelect.value, 10) || 6;
+      isRoundOver = false;
+
+      wordEntryOverlay.classList.remove('active');
+      roundOverOverlay.classList.remove('active');
+
+      statusBox.textContent = `Player ${guesserPlayer}'s Turn to Guess!`;
+      hintDisplay.textContent = secretHint ? `Hint: "${secretHint}"` : "";
+
+      updateWordSlots();
+      updateKeyboardStates();
+      renderLivesPips();
+      drawGallows();
+      logAction(`New round! P${hostPlayer} locked in a ${secretWord.replace(/[^A-Z]/g, '').length}-letter word.`);
+    }
+
+    function updateWordSlots() {
+      wordSlots.innerHTML = '';
+      let allRevealed = true;
+
+      for (let i = 0; i < secretWord.length; i++) {
+        const char = secretWord[i];
+        const slot = document.createElement('div');
+
+        if (char === ' ') {
+          slot.className = 'letter-slot space-slot';
+        } else if (guessedLetters.has(char)) {
+          slot.className = 'letter-slot revealed';
+          slot.textContent = char;
+        } else {
+          slot.className = 'letter-slot';
+          slot.textContent = '';
+          allRevealed = false;
+        }
+        wordSlots.appendChild(slot);
+      }
+
+      if (allRevealed && secretWord.length > 0 && !isRoundOver) {
+        handleRoundWin();
+      }
+    }
+
+    function handleGuess(letter) {
+      if (isRoundOver || guessedLetters.has(letter) || wordEntryOverlay.classList.contains('active')) return;
+
+      guessedLetters.add(letter);
+
+      if (secretWord.includes(letter)) {
+        // Correct Guess
+        playTone(520, 'triangle', 0.1, 0.05);
+        logAction(`P${guesserPlayer} hit letter "${letter}"!`);
+      } else {
+        // Incorrect Guess
+        mistakes++;
+        playTone(220, 'sawtooth', 0.15, 0.05);
+        logAction(`P${guesserPlayer} missed with "${letter}".`);
+        if (mistakes >= maxMistakes) {
+          handleRoundLoss();
+        }
+      }
+
+      updateKeyboardStates();
+      updateWordSlots();
+      renderLivesPips();
+      drawGallows();
+    }
+
+    function updateKeyboardStates() {
+      const keys = document.querySelectorAll('.kb-key');
+      const missed = [];
+
+      keys.forEach(key => {
+        const letter = key.dataset.letter;
+        if (guessedLetters.has(letter)) {
+          key.disabled = true;
+          if (secretWord.includes(letter)) {
+            key.classList.add('hit');
+            key.classList.remove('miss');
+          } else {
+            key.classList.add('miss');
+            key.classList.remove('hit');
+            missed.push(letter);
+          }
+        } else {
+          key.disabled = false;
+          key.classList.remove('hit', 'miss');
+        }
+      });
+
+      missedLettersList.textContent = missed.length > 0 ? missed.join(' ') : 'None';
+      mistakesCounterText.textContent = `${mistakes} / ${maxMistakes} Used`;
+    }
+
+    function renderLivesPips() {
+      livesPips.innerHTML = '';
+      for (let i = 0; i < maxMistakes; i++) {
+        const pip = document.createElement('div');
+        pip.className = 'live-pip' + (i < mistakes ? ' spent' : '');
+        livesPips.appendChild(pip);
+      }
+    }
+
+    /* ----------------------------------------------------
+       Gallows Canvas Rendering
+       ---------------------------------------------------- */
+    function drawGallows() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = '#c0392b';
+      ctx.fillStyle = '#8b5a2b';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // Base beam
+      ctx.beginPath();
+      ctx.moveTo(30, 270);
+      ctx.lineTo(270, 270);
+      ctx.stroke();
+
+      // Vertical post
+      ctx.beginPath();
+      ctx.moveTo(80, 270);
+      ctx.lineTo(80, 30);
+      ctx.stroke();
+
+      // Top crossbeam
+      ctx.beginPath();
+      ctx.moveTo(80, 30);
+      ctx.lineTo(200, 30);
+      ctx.stroke();
+
+      // Angle support brace
+      ctx.beginPath();
+      ctx.moveTo(80, 70);
+      ctx.lineTo(120, 30);
+      ctx.stroke();
+
+      // Rope / Noose
+      ctx.strokeStyle = '#d4ac0d';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(200, 30);
+      ctx.lineTo(200, 70);
+      ctx.stroke();
+
+      // Body parts mapped to mistakes count
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3.5;
+
+      const steps = [
+        // 1: Head
+        () => {
+          ctx.beginPath();
+          ctx.arc(200, 92, 22, 0, Math.PI * 2);
+          ctx.stroke();
+        },
+        // 2: Torso
+        () => {
+          ctx.beginPath();
+          ctx.moveTo(200, 114);
+          ctx.lineTo(200, 180);
+          ctx.stroke();
+        },
+        // 3: Left Arm
+        () => {
+          ctx.beginPath();
+          ctx.moveTo(200, 130);
+          ctx.lineTo(165, 160);
+          ctx.stroke();
+        },
+        // 4: Right Arm
+        () => {
+          ctx.beginPath();
+          ctx.moveTo(200, 130);
+          ctx.lineTo(235, 160);
+          ctx.stroke();
+        },
+        // 5: Left Leg
+        () => {
+          ctx.beginPath();
+          ctx.moveTo(200, 180);
+          ctx.lineTo(170, 230);
+          ctx.stroke();
+        },
+        // 6: Right Leg
+        () => {
+          ctx.beginPath();
+          ctx.moveTo(200, 180);
+          ctx.lineTo(230, 230);
+          ctx.stroke();
+        },
+        // 7: Face & details (if 8 mistakes mode)
+        () => {
+          ctx.strokeStyle = '#e74c3c';
+          ctx.beginPath();
+          ctx.moveTo(193, 85); ctx.lineTo(199, 91);
+          ctx.moveTo(199, 85); ctx.lineTo(193, 91);
+          ctx.moveTo(203, 85); ctx.lineTo(209, 91);
+          ctx.moveTo(209, 85); ctx.lineTo(203, 91);
+          ctx.stroke();
+        },
+        // 8: Floor drop trap
+        () => {
+          ctx.strokeStyle = '#555';
+          ctx.beginPath();
+          ctx.moveTo(160, 270);
+          ctx.lineTo(175, 290);
+          ctx.stroke();
+        }
+      ];
+
+      for (let i = 0; i < Math.min(mistakes, steps.length); i++) {
+        steps[i]();
+      }
+    }
+
+    /* ----------------------------------------------------
+       Round End Handlers
+       ---------------------------------------------------- */
+    function handleRoundWin() {
+      isRoundOver = true;
+      if (guesserPlayer === 1) p1Wins++;
+      else p2Wins++;
+
+      playTone(600, 'square', 0.25, 0.08);
+      roundOverTitle.textContent = `Player ${guesserPlayer} Wins!`;
+      roundOverTitle.style.color = '#2ecc71';
+      roundOverSub.textContent = `Guessed the word with ${maxMistakes - mistakes} mistakes to spare!`;
+      revealedWordText.textContent = `Word: ${secretWord}`;
+      roundOverOverlay.classList.add('active');
+      statusBox.textContent = `Player ${guesserPlayer} Solved the Word!`;
+
+      updateScoreCards();
+      logAction(`Player ${guesserPlayer} correctly solved "${secretWord}"!`);
+      advanceRoles(guesserPlayer);
+    }
+
+    function handleRoundLoss() {
+      isRoundOver = true;
+      if (hostPlayer === 1) p1Wins++;
+      else p2Wins++;
+
+      playTone(150, 'sawtooth', 0.4, 0.08);
+      roundOverTitle.textContent = `Player ${hostPlayer} Wins!`;
+      roundOverTitle.style.color = '#e74c3c';
+      roundOverSub.textContent = `Player ${guesserPlayer} was hanged!`;
+      revealedWordText.textContent = `Secret Word was: ${secretWord}`;
+      roundOverOverlay.classList.add('active');
+      statusBox.textContent = `Player ${hostPlayer} claims the round!`;
+
+      updateScoreCards();
+      logAction(`Player ${guesserPlayer} ran out of guesses. Word was "${secretWord}".`);
+      advanceRoles(hostPlayer);
+    }
+
+    function advanceRoles(roundWinner) {
+      const rule = turnRoleRule.value;
+      if (rule === 'alternate') {
+        const temp = hostPlayer;
+        hostPlayer = guesserPlayer;
+        guesserPlayer = temp;
+      } else {
+        // Winner sets word
+        hostPlayer = roundWinner;
+        guesserPlayer = roundWinner === 1 ? 2 : 1;
+      }
+    }
+
+    function updateScoreCards() {
+      p1WinsVal.textContent = p1Wins;
+      p2WinsVal.textContent = p2Wins;
+    }
+
+    function logAction(msg) {
+      const item = document.createElement('div');
+      item.className = 'log-entry';
+      item.textContent = msg;
+      logStream.prepend(item);
+      while (logStream.children.length > 25) {
+        logStream.removeChild(logStream.lastChild);
+      }
+    }
+
+    /* ----------------------------------------------------
+       Event Listeners & Controls
+       ---------------------------------------------------- */
+    submitWordBtn.addEventListener('click', () => {
+      const val = secretWordInput.value.trim().toUpperCase();
+      const valid = /^[A-Z\s]+$/.test(val);
+      if (!val || !valid || val.replace(/\s/g, '').length < 2) {
+        alert('Please enter a valid word with at least 2 letters (A-Z only).');
+        secretWordInput.focus();
+        return;
+      }
+      startRound(val, secretHintInput.value);
+    });
+
+    secretWordInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submitWordBtn.click();
+    });
+
+    toggleSecretVis.addEventListener('click', () => {
+      secretWordInput.type = secretWordInput.type === 'password' ? 'text' : 'password';
+    });
+
+    nextRoundBtn.addEventListener('click', () => {
+      openWordEntryModal();
+    });
+
+    document.getElementById('newWordBtn').addEventListener('click', () => {
+      openWordEntryModal();
+    });
+
+    document.getElementById('undoBtn').addEventListener('click', () => {
+      const item = QUICK_WORDS[Math.floor(Math.random() * QUICK_WORDS.length)];
+      startRound(item.word, item.hint);
+    });
+
+    document.getElementById('resetMatchBtn').addEventListener('click', () => {
+      p1Wins = 0;
+      p2Wins = 0;
+      hostPlayer = 1;
+      guesserPlayer = 2;
+      updateScoreCards();
+      logAction('Match series reset back to 0-0.');
+      openWordEntryModal();
+    });
+
+    // Physical Keyboard Listener
+    window.addEventListener('keydown', (e) => {
+      if (wordEntryOverlay.classList.contains('active')) return;
+      const char = e.key.toUpperCase();
+      if (/^[A-Z]$/.test(char)) {
+        handleGuess(char);
+      }
+    });
+
+    // Boot
+    initKeyboard();
+    openWordEntryModal();
+  </script>
+</body>
+</html>

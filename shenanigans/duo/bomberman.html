@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OWS - 2-Player Bomberman</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    /* ----------------------------------------------------
+       Bomberman Arena Layout & Canvas Stage
+       ---------------------------------------------------- */
+    .bomberman-arena-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      width: 100%;
+      height: 100%;
+      position: relative;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .canvas-stage {
+      position: relative;
+      background: #1e293b;
+      border: 4px solid var(--bg-component);
+      border-radius: 10px;
+      box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.95), 0 8px 25px rgba(0, 0, 0, 0.6);
+      line-height: 0;
+      overflow: hidden;
+    }
+
+    #bomberCanvas {
+      display: block;
+      width: clamp(300px, 70vh, 52vw);
+      aspect-ratio: 15 / 13;
+      background: #14532d;
+    }
+
+    /* Overlay (Game Over & Victory) */
+    .match-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(10, 10, 15, 0.92);
+      backdrop-filter: blur(5px);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      gap: 14px;
+      text-align: center;
+      padding: 20px;
+    }
+
+    .match-overlay.active {
+      display: flex;
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .match-overlay h2 {
+      font-size: 2.2rem;
+      font-weight: 800;
+      margin: 0;
+    }
+
+    .match-overlay p {
+      color: var(--text-muted);
+      font-size: 1rem;
+    }
+
+    /* Guidelines / Helper styling */
+    .guidelines-box {
+      background: var(--bg-component);
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      line-height: 1.45;
+      box-shadow: var(--shadow-subtle);
+      border-left: 3px solid var(--primary-color);
+    }
+
+    .guidelines-box strong {
+      color: var(--text-main);
+    }
+
+    .key-hint {
+      display: inline-block;
+      padding: 2px 6px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 4px;
+      font-size: 0.72rem;
+      font-family: monospace;
+      color: #fff;
+    }
+
+    .power-frenzy-bar {
+      width: 100%;
+      height: 8px;
+      background: #1a1a1a;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-top: 6px;
+      border: 1px solid #444;
+    }
+
+    .frenzy-fill {
+      height: 100%;
+      width: 100%;
+      background: #eab308;
+      transition: width 0.2s linear;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 0;
+      font-size: 0.82rem;
+    }
+
+    .stat-val {
+      font-weight: bold;
+      font-family: 'Courier New', Courier, monospace;
+    }
+
+    .powerup-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 6px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 4px;
+      font-size: 0.75rem;
+    }
+
+    .log-stream {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 120px;
+      overflow-y: auto;
+      font-size: 0.75rem;
+      margin-top: 8px;
+      padding-right: 4px;
+    }
+
+    .log-entry {
+      background: rgba(0, 0, 0, 0.25);
+      padding: 4px 6px;
+      border-radius: 4px;
+      border-left: 2px solid var(--primary-color);
+      color: var(--text-main);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Navigation injected via shared script -->
+  <div id="nav-placeholder"></div>
+  <script src="/nav.js" defer></script>
+
+
+  <div class="split-layout">
+    <!-- LEFT PANEL: Controls, Mode, Score, Guidelines -->
+    <aside class="side-panel">
+      <h1>Bomberman</h1>
+
+      <div class="status-box" id="statusBox">Drop bombs & trap your rival!</div>
+
+      <!-- Live Match Wins -->
+      <div class="timers-container">
+        <div id="p1Card" class="timer active-timer">
+          <span class="timer-label" style="color: #38bdf8;">P1 (White)</span>
+          <span class="time-text" id="p1Wins">Wins: 0</span>
+        </div>
+        <div id="p2Card" class="timer">
+          <span class="timer-label" style="color: #ef4444;">P2 (Black)</span>
+          <span class="time-text" id="p2Wins">Wins: 0</span>
+        </div>
+      </div>
+
+      <!-- Game Options Setup -->
+      <div class="setup-box">
+        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <label for="roundLimit">Match Length:</label>
+          <select id="roundLimit">
+            <option value="3" selected>First to 3 Wins</option>
+            <option value="5">First to 5 Wins</option>
+            <option value="1">Sudden Death (1 Win)</option>
+          </select>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <label for="startBombs">Start Bombs:</label>
+          <select id="startBombs">
+            <option value="3" selected>3 Bombs (Multi)</option>
+            <option value="5">5 Bombs (Frenzy)</option>
+            <option value="1">1 Bomb (Classic)</option>
+          </select>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <label for="crateDensity">Crate Density:</label>
+          <select id="crateDensity">
+            <option value="0.75" selected>Standard (75%)</option>
+            <option value="0.55">Light (55%)</option>
+            <option value="0.90">Crowded (90%)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Guidelines Box -->
+      <div class="guidelines-box">
+        <strong>Dual Controls:</strong>
+        <ul style="margin: 4px 0 6px 16px; color: var(--text-muted);">
+          <li><strong>Player 1 (White)</strong>: <span class="key-hint">W</span> <span class="key-hint">A</span> <span class="key-hint">S</span> <span class="key-hint">D</span> to move • <span class="key-hint">Space</span> to Bomb</li>
+          <li><strong>Player 2 (Black)</strong>: <span class="key-hint">▲</span> <span class="key-hint">◄</span> <span class="key-hint">▼</span> <span class="key-hint">►</span> to move • <span class="key-hint">Enter</span> / <span class="key-hint">NumPad Enter</span> to Bomb</li>
+          <li><span class="key-hint">P</span> : Pause / Resume</li>
+        </ul>
+        <p style="font-size: 0.75rem; color: #aaa; margin-top: 4px;">
+          Plant multiple bombs in consecutive tiles to chain blast paths! Power-ups expand bomb capacity up to 8.
+        </p>
+      </div>
+
+      <!-- Buttons -->
+      <button id="pauseBtn">Pause Match</button>
+      <button id="undoBtn">Trigger Sudden Death</button>
+      <button id="resetBtn">Reset Tournament</button>
+    </aside>
+
+    <!-- CENTER & RIGHT: Canvas Stage & Stats -->
+    <div class="board-and-material">
+      <main class="game-container" style="background: #000;">
+        <div class="bomberman-arena-wrap">
+          <div class="canvas-stage">
+            <canvas id="bomberCanvas" width="600" height="520"></canvas>
+          </div>
+
+          <!-- Victory / Defeat Overlay -->
+          <div class="match-overlay" id="matchOverlay">
+            <h2 id="overlayTitle">Round Finished</h2>
+            <p id="overlayMessage">Player 1 wins round!</p>
+            <button id="overlayRestartBtn">Next Round</button>
+          </div>
+        </div>
+      </main>
+
+      <!-- Right Meta Panel -->
+      <aside class="material-panel">
+        <h2>Arena Telemetry</h2>
+        <div class="material-status" id="matchBadge">Round 1</div>
+
+        <div class="captured-section">
+          <h3>Round Clock</h3>
+          <p id="clockStatusText" style="font-size: 0.8rem; color: var(--text-muted);">Time Remaining: 90s</p>
+          <div class="power-frenzy-bar">
+            <div class="frenzy-fill" id="clockFill"></div>
+          </div>
+        </div>
+
+        <div class="captured-section">
+          <h3>P1 Status (White)</h3>
+          <div class="stat-row">
+            <span>Power-Ups:</span>
+            <span>
+              <span class="powerup-pill">💣 <span id="p1BombsVal">3</span></span>
+              <span class="powerup-pill">🔥 <span id="p1RangeVal">1</span></span>
+              <span class="powerup-pill">⚡ <span id="p1SpeedVal">1</span></span>
+            </span>
+          </div>
+        </div>
+
+        <div class="captured-section">
+          <h3>P2 Status (Black)</h3>
+          <div class="stat-row">
+            <span>Power-Ups:</span>
+            <span>
+              <span class="powerup-pill">💣 <span id="p2BombsVal">3</span></span>
+              <span class="powerup-pill">🔥 <span id="p2RangeVal">1</span></span>
+              <span class="powerup-pill">⚡ <span id="p2SpeedVal">1</span></span>
+            </span>
+          </div>
+        </div>
+
+        <div class="captured-section">
+          <h3>Battle Log</h3>
+          <div class="log-stream" id="logStream"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    /* ====================================================
+       2-Player Bomberman Game Engine
+       Standard 15 columns x 13 rows grid
+       ==================================================== */
+    const canvas = document.getElementById('bomberCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const COLS = 15;
+    const ROWS = 13;
+    const TILE = 40; // 600 x 520 virtual resolution
+
+    // Tile Types: 0 = Empty, 1 = Indestructible Wall, 2 = Soft Crate
+    let grid = [];
+    let powerUps = []; // { c, r, type: 'bomb' | 'fire' | 'speed' }
+    let bombs = [];    // { c, r, owner, range, timer, maxTimer }
+    let explosions = []; // { c, r, timer, isCenter, dir }
+
+    let round = 1;
+    let p1Wins = 0;
+    let p2Wins = 0;
+    let isPaused = false;
+    let isRoundOver = false;
+    let roundTimer = 90; // 90 seconds per round
+    let timerInterval = null;
+    let animId = null;
+
+    // Players center-aligned within their starting tiles
+    const p1 = {
+      id: 1,
+      name: 'Player 1',
+      color: '#ffffff',
+      accent: '#38bdf8',
+      x: 1 * TILE + TILE / 2,
+      y: 1 * TILE + TILE / 2,
+      speed: 2.5,
+      maxBombs: 3,
+      activeBombs: 0,
+      bombRange: 1,
+      speedLevel: 1,
+      alive: true
+    };
+
+    const p2 = {
+      id: 2,
+      name: 'Player 2',
+      color: '#1e293b',
+      accent: '#ef4444',
+      x: (COLS - 2) * TILE + TILE / 2,
+      y: (ROWS - 2) * TILE + TILE / 2,
+      speed: 2.5,
+      maxBombs: 3,
+      activeBombs: 0,
+      bombRange: 1,
+      speedLevel: 1,
+      alive: true
+    };
+
+    // Synthesized Sound Effects
+    function playTone(freq, type = 'sine', duration = 0.08, gainVal = 0.05) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const audioCtx = new AudioCtx();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function initGrid() {
+      grid = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+      const crateChance = parseFloat(document.getElementById('crateDensity').value) || 0.75;
+
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          // Perimeter solid borders
+          if (r === 0 || r === ROWS - 1 || c === 0 || c === COLS - 1) {
+            grid[r][c] = 1;
+            continue;
+          }
+          // Fixed pillar grid (every even row/col)
+          if (r % 2 === 0 && c % 2 === 0) {
+            grid[r][c] = 1;
+            continue;
+          }
+
+          // Keep starting corners and adjacent walkway tiles clear for spawn
+          const isP1Spawn = (r <= 2 && c <= 2 && !(r === 2 && c === 2));
+          const isP2Spawn = (r >= ROWS - 3 && c >= COLS - 3 && !(r === ROWS - 3 && c === COLS - 3));
+
+          if (!isP1Spawn && !isP2Spawn) {
+            if (Math.random() < crateChance) {
+              grid[r][c] = 2; // Soft Crate
+            }
+          }
+        }
+      }
+    }
+
+    function startRound() {
+      initGrid();
+      bombs = [];
+      explosions = [];
+      powerUps = [];
+
+      const initialBombs = parseInt(document.getElementById('startBombs').value, 10) || 3;
+
+      // Reset P1 position cleanly at center of tile (1,1)
+      p1.x = 1 * TILE + TILE / 2;
+      p1.y = 1 * TILE + TILE / 2;
+      p1.speed = 2.5;
+      p1.speedLevel = 1;
+      p1.maxBombs = initialBombs;
+      p1.activeBombs = 0;
+      p1.bombRange = 1;
+      p1.alive = true;
+
+      // Reset P2 position cleanly at center of tile (COLS-2, ROWS-2)
+      p2.x = (COLS - 2) * TILE + TILE / 2;
+      p2.y = (ROWS - 2) * TILE + TILE / 2;
+      p2.speed = 2.5;
+      p2.speedLevel = 1;
+      p2.maxBombs = initialBombs;
+      p2.activeBombs = 0;
+      p2.bombRange = 1;
+      p2.alive = true;
+
+      isRoundOver = false;
+      isPaused = false;
+      roundTimer = 90;
+
+      document.getElementById('matchOverlay').classList.remove('active');
+      document.getElementById('matchBadge').textContent = `Round ${round}`;
+      document.getElementById('matchBadge').style.background = 'var(--bg-component)';
+      document.getElementById('pauseBtn').textContent = 'Pause Match';
+
+      clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        if (!isPaused && !isRoundOver) {
+          roundTimer--;
+          document.getElementById('clockStatusText').textContent = `Time Remaining: ${roundTimer}s`;
+          document.getElementById('clockFill').style.width = `${(roundTimer / 90) * 100}%`;
+          if (roundTimer <= 0) {
+            triggerSuddenDeath();
+          }
+        }
+      }, 1000);
+
+      logAction(`Round ${round} underway! Battle!`);
+      updateUI();
+
+      if (animId) cancelAnimationFrame(animId);
+      animId = requestAnimationFrame(gameLoop);
+    }
+
+    function resetTournament() {
+      p1Wins = 0;
+      p2Wins = 0;
+      round = 1;
+      startRound();
+    }
+
+    // Input Handling using robust event.code with NumpadEnter support
+    const keysActive = new Set();
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Enter', 'NumpadEnter'].includes(e.code)) {
+        e.preventDefault();
+      }
+      keysActive.add(e.code);
+
+      if (e.code === 'KeyP') {
+        togglePause();
+      }
+
+      // Bomb Drops (Instant on press)
+      if (e.code === 'Space') {
+        dropBomb(p1);
+      }
+      if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.key === 'Enter') {
+        dropBomb(p2);
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keysActive.delete(e.code);
+    });
+
+    // Check if a tile blocks movement for a player
+    function isTileBlocked(c, r, player) {
+      if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return true;
+      if (grid[r][c] === 1 || grid[r][c] === 2) return true;
+
+      // Check bombs on this tile
+      const bomb = bombs.find(b => b.c === c && b.r === r);
+      if (bomb) {
+        // Player can freely walk out of a bomb tile they are currently inside
+        const pTileC = Math.floor(player.x / TILE);
+        const pTileR = Math.floor(player.y / TILE);
+        if (pTileC === c && pTileR === r) return false;
+        return true;
+      }
+      return false;
+    }
+
+    // Corner auto-alignment assist to prevent getting caught on corners
+    function handlePlayerMovement(p, upCode, downCode, leftCode, rightCode) {
+      if (!p.alive || isPaused || isRoundOver) return;
+
+      let dx = 0;
+      let dy = 0;
+
+      if (keysActive.has(upCode)) dy -= 1;
+      if (keysActive.has(downCode)) dy += 1;
+      if (keysActive.has(leftCode)) dx -= 1;
+      if (keysActive.has(rightCode)) dx += 1;
+
+      if (dx === 0 && dy === 0) return;
+
+      // Normalize diagonal motion
+      if (dx !== 0 && dy !== 0) {
+        dx *= 0.7071;
+        dy *= 0.7071;
+      }
+
+      const radius = 10; // Player collision radius
+      const slideDist = 12; // Assist corner-sliding distance
+
+      // Horizontal step with corner sliding
+      if (dx !== 0) {
+        const nextX = p.x + dx * p.speed;
+        const testCol = Math.floor((nextX + (dx > 0 ? radius : -radius)) / TILE);
+        const topRow = Math.floor((p.y - radius) / TILE);
+        const botRow = Math.floor((p.y + radius) / TILE);
+
+        const topBlocked = isTileBlocked(testCol, topRow, p);
+        const botBlocked = isTileBlocked(testCol, botRow, p);
+
+        if (!topBlocked && !botBlocked) {
+          p.x = nextX;
+        } else if (!topBlocked && botBlocked) {
+          // Slide upwards around corner
+          const tileCenterY = topRow * TILE + TILE / 2;
+          if (p.y - tileCenterY < slideDist) {
+            p.y -= 1.5;
+            p.x = nextX;
+          }
+        } else if (topBlocked && !botBlocked) {
+          // Slide downwards around corner
+          const tileCenterY = botRow * TILE + TILE / 2;
+          if (tileCenterY - p.y < slideDist) {
+            p.y += 1.5;
+            p.x = nextX;
+          }
+        }
+      }
+
+      // Vertical step with corner sliding
+      if (dy !== 0) {
+        const nextY = p.y + dy * p.speed;
+        const testRow = Math.floor((nextY + (dy > 0 ? radius : -radius)) / TILE);
+        const leftCol = Math.floor((p.x - radius) / TILE);
+        const rightCol = Math.floor((p.x + radius) / TILE);
+
+        const leftBlocked = isTileBlocked(leftCol, testRow, p);
+        const rightBlocked = isTileBlocked(rightCol, testRow, p);
+
+        if (!leftBlocked && !rightBlocked) {
+          p.y = nextY;
+        } else if (!leftBlocked && rightBlocked) {
+          // Slide leftwards around corner
+          const tileCenterX = leftCol * TILE + TILE / 2;
+          if (p.x - tileCenterX < slideDist) {
+            p.x -= 1.5;
+            p.y = nextY;
+          }
+        } else if (leftBlocked && !rightBlocked) {
+          // Slide rightwards around corner
+          const tileCenterX = rightCol * TILE + TILE / 2;
+          if (tileCenterX - p.x < slideDist) {
+            p.x += 1.5;
+            p.y = nextY;
+          }
+        }
+      }
+
+      // Collect power-ups
+      checkPowerUpPickup(p);
+    }
+
+    function dropBomb(player) {
+      if (!player.alive || isPaused || isRoundOver) return;
+      if (player.activeBombs >= player.maxBombs) return;
+
+      const col = Math.floor(player.x / TILE);
+      const row = Math.floor(player.y / TILE);
+
+      // Do not stack multiple bombs on the exact same tile
+      if (bombs.some(b => b.c === col && b.r === row)) return;
+
+      player.activeBombs++;
+      bombs.push({
+        c: col,
+        r: row,
+        owner: player,
+        range: player.bombRange,
+        timer: 160 // ~2.6 seconds
+      });
+
+      playTone(220 + (player.activeBombs * 30), 'triangle', 0.05, 0.04);
+      updateUI();
+    }
+
+    function updateBombs() {
+      for (let i = bombs.length - 1; i >= 0; i--) {
+        const b = bombs[i];
+        b.timer--;
+
+        if (b.timer <= 0) {
+          detonateBomb(b);
+          bombs.splice(i, 1);
+        }
+      }
+    }
+
+    function detonateBomb(b) {
+      b.owner.activeBombs = Math.max(0, b.owner.activeBombs - 1);
+      playTone(110, 'sawtooth', 0.28, 0.08);
+
+      // Center explosion
+      addExplosion(b.c, b.r, true);
+
+      // 4 Cardinal Raycasts
+      const dirs = [
+        { dc: 0, dr: -1, dir: 'up' },
+        { dc: 0, dr: 1, dir: 'down' },
+        { dc: -1, dr: 0, dir: 'left' },
+        { dc: 1, dr: 0, dir: 'right' }
+      ];
+
+      dirs.forEach(({ dc, dr, dir }) => {
+        for (let dist = 1; dist <= b.range; dist++) {
+          const tc = b.c + dc * dist;
+          const tr = b.r + dr * dist;
+
+          if (tc < 0 || tc >= COLS || tr < 0 || tr >= ROWS) break;
+
+          // Indestructible stone pillar stops the blast completely
+          if (grid[tr][tc] === 1) break;
+
+          // Soft wooden crate gets destroyed, spawns power-up, and absorbs remainder of beam
+          if (grid[tr][tc] === 2) {
+            grid[tr][tc] = 0;
+            addExplosion(tc, tr, false, dir);
+            spawnPowerUp(tc, tr);
+            break;
+          }
+
+          // Chain reaction detonate other bombs instantly
+          const otherBomb = bombs.find(other => other.c === tc && other.r === tr);
+          if (otherBomb) {
+            otherBomb.timer = 0;
+          }
+
+          addExplosion(tc, tr, false, dir);
+        }
+      });
+      updateUI();
+    }
+
+    function addExplosion(c, r, isCenter = false, dir = 'none') {
+      explosions.push({ c, r, timer: 30, isCenter, dir });
+    }
+
+    function updateExplosions() {
+      for (let i = explosions.length - 1; i >= 0; i--) {
+        const exp = explosions[i];
+        exp.timer--;
+
+        // Check if player is struck by fire
+        [p1, p2].forEach(p => {
+          if (!p.alive) return;
+          const pc = Math.floor(p.x / TILE);
+          const pr = Math.floor(p.y / TILE);
+          if (pc === exp.c && pr === exp.r) {
+            killPlayer(p);
+          }
+        });
+
+        // Destroy loose power-ups caught in fire
+        for (let pu = powerUps.length - 1; pu >= 0; pu--) {
+          if (powerUps[pu].c === exp.c && powerUps[pu].r === exp.r) {
+            powerUps.splice(pu, 1);
+          }
+        }
+
+        if (exp.timer <= 0) {
+          explosions.splice(i, 1);
+        }
+      }
+    }
+
+    function spawnPowerUp(c, r) {
+      const rand = Math.random();
+      if (rand < 0.45) {
+        let type = 'fire';
+        if (rand < 0.20) type = 'bomb';
+        else if (rand < 0.35) type = 'speed';
+        powerUps.push({ c, r, type });
+      }
+    }
+
+    function checkPowerUpPickup(p) {
+      const pc = Math.floor(p.x / TILE);
+      const pr = Math.floor(p.y / TILE);
+
+      for (let i = powerUps.length - 1; i >= 0; i--) {
+        const pu = powerUps[i];
+        if (pu.c === pc && pu.r === pr) {
+          if (pu.type === 'bomb') {
+            p.maxBombs = Math.min(8, p.maxBombs + 1);
+            logAction(`${p.name} acquired +1 Bomb capacity! (Max: ${p.maxBombs})`);
+          } else if (pu.type === 'fire') {
+            p.bombRange = Math.min(7, p.bombRange + 1);
+            logAction(`${p.name} expanded Blast Range to ${p.bombRange}!`);
+          } else if (pu.type === 'speed') {
+            p.speedLevel = Math.min(5, p.speedLevel + 1);
+            p.speed = 2.5 + (p.speedLevel - 1) * 0.4;
+            logAction(`${p.name} collected Speed Boost!`);
+          }
+
+          playTone(600 + p.id * 100, 'square', 0.12, 0.06);
+          powerUps.splice(i, 1);
+          updateUI();
+          break;
+        }
+      }
+    }
+
+    function killPlayer(player) {
+      player.alive = false;
+      playTone(130, 'sawtooth', 0.4, 0.09);
+      logAction(`${player.name} was eliminated in the blast!`);
+
+      if (!isRoundOver) {
+        isRoundOver = true;
+        setTimeout(handleRoundEnd, 1200);
+      }
+    }
+
+    function handleRoundEnd() {
+      const requiredWins = parseInt(document.getElementById('roundLimit').value, 10);
+      let roundWinner = null;
+
+      if (p1.alive && !p2.alive) {
+        p1Wins++;
+        roundWinner = p1;
+      } else if (p2.alive && !p1.alive) {
+        p2Wins++;
+        roundWinner = p2;
+      }
+
+      updateUI();
+
+      if (p1Wins >= requiredWins || p2Wins >= requiredWins) {
+        const champ = p1Wins >= requiredWins ? p1.name : p2.name;
+        document.getElementById('overlayTitle').textContent = 'Match Champion!';
+        document.getElementById('overlayMessage').textContent = `${champ} wins the tournament ${p1Wins} - ${p2Wins}!`;
+        document.getElementById('overlayRestartBtn').textContent = 'New Tournament';
+        document.getElementById('matchOverlay').classList.add('active');
+        document.getElementById('matchBadge').textContent = 'Champion!';
+        document.getElementById('matchBadge').style.background = '#22c55e';
+        round = 1;
+        p1Wins = 0;
+        p2Wins = 0;
+      } else {
+        const title = roundWinner ? `${roundWinner.name} Wins Round!` : 'Mutual Draw!';
+        document.getElementById('overlayTitle').textContent = title;
+        document.getElementById('overlayMessage').textContent = `Score: P1 (${p1Wins}) — P2 (${p2Wins})`;
+        document.getElementById('overlayRestartBtn').textContent = 'Start Next Round';
+        document.getElementById('matchOverlay').classList.add('active');
+        round++;
+      }
+    }
+
+    function triggerSuddenDeath() {
+      logAction('Sudden death! Falling boundary blocks!');
+      document.getElementById('clockStatusText').textContent = 'Sudden Death!';
+      playTone(440, 'square', 0.3, 0.08);
+
+      for (let r = 1; r < ROWS - 1; r++) {
+        for (let c = 1; c < COLS - 1; c++) {
+          if (grid[r][c] === 0 && Math.random() < 0.25) {
+            grid[r][c] = 1;
+          }
+        }
+      }
+    }
+
+    function gameLoop() {
+      if (!isPaused && !isRoundOver) {
+        // Player 1 controls (WASD)
+        handlePlayerMovement(p1, 'KeyW', 'KeyS', 'KeyA', 'KeyD');
+        // Player 2 controls (Arrow keys)
+        handlePlayerMovement(p2, 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight');
+
+        updateBombs();
+        updateExplosions();
+      }
+
+      render();
+      animId = requestAnimationFrame(gameLoop);
+    }
+
+    function render() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Grass checkerboard floor
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          ctx.fillStyle = (r + c) % 2 === 0 ? '#15803d' : '#166534';
+          ctx.fillRect(c * TILE, r * TILE, TILE, TILE);
+        }
+      }
+
+      // Solid pillars & soft crates
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const type = grid[r][c];
+          const x = c * TILE;
+          const y = r * TILE;
+
+          if (type === 1) {
+            // Indestructible Stone Pillar
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(x + 1, y + 1, TILE - 2, TILE - 2);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+            ctx.fillRect(x + 1, y + 1, TILE - 2, 4);
+            ctx.fillRect(x + 1, y + 1, 4, TILE - 2);
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(x + TILE - 5, y + 1, 4, TILE - 2);
+            ctx.fillRect(x + 1, y + TILE - 5, TILE - 2, 4);
+          } else if (type === 2) {
+            // Soft Wooden Crate
+            ctx.fillStyle = '#b45309';
+            ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
+            ctx.strokeStyle = '#78350f';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x + 2, y + 2, TILE - 4, TILE - 4);
+            // Crate diagonal struts
+            ctx.beginPath();
+            ctx.moveTo(x + 3, y + 3); ctx.lineTo(x + TILE - 3, y + TILE - 3);
+            ctx.moveTo(x + TILE - 3, y + 3); ctx.lineTo(x + 3, y + TILE - 3);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // Power-Ups
+      powerUps.forEach(pu => {
+        const cx = pu.c * TILE + TILE / 2;
+        const cy = pu.r * TILE + TILE / 2;
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.font = '16px Segoe UI, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const icon = pu.type === 'bomb' ? '💣' : (pu.type === 'fire' ? '🔥' : '⚡');
+        ctx.fillText(icon, cx, cy + 1);
+      });
+
+      // Bombs with pulsing animation
+      bombs.forEach(b => {
+        const cx = b.c * TILE + TILE / 2;
+        const cy = b.r * TILE + TILE / 2;
+        const pulse = 1 + Math.sin(Date.now() * 0.012) * 0.08;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(pulse, pulse);
+
+        // Bomb Body
+        ctx.fillStyle = '#09090b';
+        ctx.beginPath();
+        ctx.arc(0, 0, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = b.owner.accent;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Shading Highlight
+        ctx.fillStyle = 'rgba(255,255,255,0.4)';
+        ctx.beginPath();
+        ctx.arc(-4, -4, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Fuse & Spark
+        ctx.strokeStyle = '#eab308';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -12);
+        ctx.quadraticCurveTo(6, -18, 8, -20);
+        ctx.stroke();
+
+        ctx.fillStyle = Math.random() > 0.5 ? '#ef4444' : '#f97316';
+        ctx.beginPath();
+        ctx.arc(8, -20, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      });
+
+      // Explosions
+      explosions.forEach(exp => {
+        const x = exp.c * TILE;
+        const y = exp.r * TILE;
+        const alpha = exp.timer / 30;
+
+        ctx.fillStyle = `rgba(239, 68, 68, ${alpha * 0.9})`;
+        ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
+
+        ctx.fillStyle = `rgba(250, 204, 21, ${alpha})`;
+        ctx.fillRect(x + 6, y + 6, TILE - 12, TILE - 12);
+      });
+
+      // Players
+      if (p1.alive) drawPlayer(p1);
+      if (p2.alive) drawPlayer(p2);
+    }
+
+    function drawPlayer(p) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+
+      // Shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(0, 11, 12, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Body / Suit
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(0, -2, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = p.accent;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Visor / Mask
+      ctx.fillStyle = p.id === 1 ? '#0284c7' : '#991b1b';
+      ctx.beginPath();
+      ctx.roundRect(-7, -6, 14, 8, 4);
+      ctx.fill();
+
+      // Top Pom-Pom Hat
+      ctx.fillStyle = p.accent;
+      ctx.beginPath();
+      ctx.arc(0, -15, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function updateUI() {
+      document.getElementById('p1Wins').textContent = `Wins: ${p1Wins}`;
+      document.getElementById('p2Wins').textContent = `Wins: ${p2Wins}`;
+
+      document.getElementById('p1BombsVal').textContent = `${p1.activeBombs}/${p1.maxBombs}`;
+      document.getElementById('p1RangeVal').textContent = p1.bombRange;
+      document.getElementById('p1SpeedVal').textContent = p1.speedLevel;
+
+      document.getElementById('p2BombsVal').textContent = `${p2.activeBombs}/${p2.maxBombs}`;
+      document.getElementById('p2RangeVal').textContent = p2.bombRange;
+      document.getElementById('p2SpeedVal').textContent = p2.speedLevel;
+
+      document.getElementById('p1Card').classList.toggle('active-timer', p1Wins >= p2Wins);
+      document.getElementById('p2Card').classList.toggle('active-timer', p2Wins > p1Wins);
+    }
+
+    function logAction(msg) {
+      const stream = document.getElementById('logStream');
+      const item = document.createElement('div');
+      item.className = 'log-entry';
+      item.textContent = msg;
+      stream.prepend(item);
+      while (stream.children.length > 20) stream.removeChild(stream.lastChild);
+    }
+
+    function togglePause() {
+      if (isRoundOver) return;
+      isPaused = !isPaused;
+      document.getElementById('pauseBtn').textContent = isPaused ? 'Resume Match' : 'Pause Match';
+      document.getElementById('statusBox').textContent = isPaused ? 'Match Paused' : 'Drop bombs & trap your rival!';
+      logAction(isPaused ? 'Match paused.' : 'Match resumed.');
+    }
+
+    // Action Buttons
+    document.getElementById('pauseBtn').addEventListener('click', togglePause);
+    document.getElementById('resetBtn').addEventListener('click', resetTournament);
+    document.getElementById('overlayRestartBtn').addEventListener('click', () => {
+      document.getElementById('matchOverlay').classList.remove('active');
+      startRound();
+    });
+    document.getElementById('undoBtn').addEventListener('click', triggerSuddenDeath);
+    document.getElementById('crateDensity').addEventListener('change', startRound);
+    document.getElementById('roundLimit').addEventListener('change', resetTournament);
+    document.getElementById('startBombs').addEventListener('change', startRound);
+
+    // Boot match
+    startRound();
+  </script>
+</body>
+</html>
