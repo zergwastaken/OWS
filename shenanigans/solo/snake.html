@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OWS - Snake</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    /* ----------------------------------------------------
+       Snake Specific Board, Canvas & Layout Styles
+       ---------------------------------------------------- */
+    .snake-arena-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      width: 100%;
+      height: 100%;
+      position: relative;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .canvas-stage {
+      position: relative;
+      background: #111111;
+      border: 4px solid var(--bg-component);
+      border-radius: 8px;
+      box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.85), 0 8px 24px rgba(0, 0, 0, 0.5);
+      line-height: 0;
+      overflow: hidden;
+    }
+
+    #snakeCanvas {
+      display: block;
+      width: clamp(280px, 68vh, 520px);
+      aspect-ratio: 1 / 1;
+      background: radial-gradient(circle at center, #151a15 0%, #0c100c 100%);
+    }
+
+    /* Modal Overlay (Game Over / Victory / Pause) */
+    .snake-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(15, 15, 15, 0.88);
+      backdrop-filter: blur(4px);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      gap: 14px;
+      text-align: center;
+      padding: 20px;
+    }
+
+    .snake-overlay.active {
+      display: flex;
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .snake-overlay h2 {
+      font-size: 2.2rem;
+      font-weight: 800;
+      margin: 0;
+    }
+
+    .snake-overlay p {
+      color: var(--text-muted);
+      font-size: 1rem;
+    }
+
+    /* Guidelines / Helper styling */
+    .guidelines-box {
+      background: var(--bg-component);
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      line-height: 1.4;
+      box-shadow: var(--shadow-subtle);
+      border-left: 3px solid var(--primary-color);
+    }
+
+    .guidelines-box ul {
+      margin: 6px 0 0 16px;
+      color: var(--text-muted);
+    }
+
+    .key-hint {
+      display: inline-block;
+      padding: 2px 5px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 4px;
+      font-size: 0.72rem;
+      font-family: monospace;
+      color: #fff;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 0;
+      font-size: 0.85rem;
+    }
+
+    .stat-val {
+      font-weight: bold;
+      font-family: 'Courier New', Courier, monospace;
+    }
+
+    .log-stream {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 130px;
+      overflow-y: auto;
+      font-size: 0.76rem;
+      margin-top: 8px;
+      padding-right: 4px;
+    }
+
+    .log-entry {
+      background: rgba(0, 0, 0, 0.25);
+      padding: 4px 6px;
+      border-radius: 4px;
+      border-left: 2px solid var(--primary-color);
+      color: var(--text-main);
+    }
+
+    /* On-Screen Mobile D-Pad */
+    .dpad-container {
+      display: none;
+      width: 100%;
+      max-width: 240px;
+      margin-top: 14px;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .dpad-btn {
+      padding: 14px 0;
+      background: var(--bg-component);
+      color: #fff;
+      border: 1px solid #555;
+      border-radius: 8px;
+      font-size: 1.2rem;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+
+    .dpad-btn:active {
+      background: var(--primary-color);
+      transform: scale(0.94);
+    }
+
+    #dUp { grid-column: 2; grid-row: 1; }
+    #dLeft { grid-column: 1; grid-row: 2; }
+    #dRight { grid-column: 3; grid-row: 2; }
+    #dDown { grid-column: 2; grid-row: 3; }
+
+    @media (max-width: 1150px) {
+      .dpad-container {
+        display: grid;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Navigation injected via shared script -->
+  <script src="/nav.js" defer></script>
+  <div id="nav-placeholder"></div>
+
+
+  <div class="split-layout">
+    <!-- LEFT PANEL: Controls, Score, Settings & Guidelines -->
+    <aside class="side-panel">
+      <h1>Snake</h1>
+
+      <div class="status-box" id="statusBox">Ready to slither</div>
+
+      <!-- Score Cards / P1 & P2 Score Cards -->
+      <div class="timers-container">
+        <div id="scorePanel" class="timer active-timer">
+          <span class="timer-label" id="p1LabelTitle">Score</span>
+          <span class="time-text" id="scoreVal">0</span>
+        </div>
+        <div id="bestPanel" class="timer">
+          <span class="timer-label" id="p2LabelTitle">High Score</span>
+          <span class="time-text" id="highScoreVal">0</span>
+        </div>
+      </div>
+
+      <!-- Setup Box -->
+      <div class="setup-box">
+        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <label for="gameMode">Game Mode:</label>
+          <select id="gameMode">
+            <option value="solo" selected>Single Player</option>
+            <option value="versus">2 Players (Battle)</option>
+          </select>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <label for="wallRule">Walls:</label>
+          <select id="wallRule">
+            <option value="wrap" selected>Wrap Around</option>
+            <option value="solid">Solid (Crash)</option>
+          </select>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <label for="speedSetting">Base Speed:</label>
+          <select id="speedSetting">
+            <option value="slow">Casual</option>
+            <option value="normal" selected>Normal</option>
+            <option value="fast">Turbo</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Guidelines Box (Dynamic for 1P / 2P) -->
+      <div class="guidelines-box" id="guidelinesBox">
+        <div id="soloHelp">
+          <strong>Solo Controls:</strong>
+          <ul>
+            <li><span class="key-hint">▲</span> <span class="key-hint">▼</span> <span class="key-hint">◄</span> <span class="key-hint">►</span> or <span class="key-hint">W</span> <span class="key-hint">A</span> <span class="key-hint">S</span> <span class="key-hint">D</span></li>
+            <li><span class="key-hint">P</span> / <span class="key-hint">Space</span> : Pause Game</li>
+            <li>Collect 🍎 apples to grow and 💎 gems for bonus points!</li>
+          </ul>
+        </div>
+        <div id="vsHelp" style="display:none;">
+          <strong style="color:#2ecc71;">Player 1 (Green Snake):</strong>
+          <ul style="margin-bottom:8px;">
+            <li>Controls: <span class="key-hint">W</span> <span class="key-hint">A</span> <span class="key-hint">S</span> <span class="key-hint">D</span></li>
+          </ul>
+          <strong style="color:#e67e22;">Player 2 (Orange Snake):</strong>
+          <ul>
+            <li>Controls: <span class="key-hint">▲</span> <span class="key-hint">▼</span> <span class="key-hint">◄</span> <span class="key-hint">►</span></li>
+            <li>Head-on or body crashes award a round win to the survivor!</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <button id="pauseBtn">Pause</button>
+      <button id="undoBtn">Reset High Score</button>
+      <button id="resetBtn">Start Game</button>
+    </aside>
+
+    <!-- CENTER & RIGHT: Board Container + Material / Stats Panel -->
+    <div class="board-and-material">
+      <main class="game-container" style="background: #000; width: auto !important;">
+        <div class="snake-arena-wrap">
+
+          <!-- Canvas Stage -->
+          <div class="canvas-stage">
+            <canvas id="snakeCanvas" width="500" height="500"></canvas>
+          </div>
+
+          <!-- Mobile D-Pad (Touch Devices) -->
+          <div class="dpad-container" id="dpadWrap">
+            <button class="dpad-btn" id="dUp">▲</button>
+            <button class="dpad-btn" id="dLeft">◄</button>
+            <button class="dpad-btn" id="dRight">►</button>
+            <button class="dpad-btn" id="dDown">▼</button>
+          </div>
+
+          <!-- Victory / Defeat Modal Overlay -->
+          <div class="snake-overlay" id="snakeOverlay">
+            <h2 id="overlayTitle">Game Over</h2>
+            <p id="overlayMessage">You collided with your own tail!</p>
+            <button id="overlayRestartBtn">Play Again</button>
+          </div>
+        </div>
+      </main>
+
+      <!-- Right Meta / Material Panel -->
+      <aside class="material-panel">
+        <h2>Match & Stats</h2>
+        <div class="material-status" id="matchBadge">Active</div>
+
+        <!-- Solo Stats -->
+        <div class="captured-section" id="soloStatsSection">
+          <h3>Food Consumed</h3>
+          <p id="applesCountText">Apples: 0</p>
+          <div class="captured-value" id="gemsCountText">Golden Gems: 0</div>
+          <div class="captured-value" id="lengthText">Length: 3 cells</div>
+        </div>
+
+        <!-- Two Player Stats -->
+        <div class="captured-section" id="vsStatsSection" style="display:none;">
+          <h3 style="color:#2ecc71;">P1 (Green)</h3>
+          <div class="stat-row"><span>Apples:</span><span class="stat-val" id="p1ApplesVal">0</span></div>
+          <div class="stat-row"><span>Length:</span><span class="stat-val" id="p1LengthVal">3</span></div>
+          <h3 style="color:#e67e22; margin-top:12px;">P2 (Orange)</h3>
+          <div class="stat-row"><span>Apples:</span><span class="stat-val" id="p2ApplesVal">0</span></div>
+          <div class="stat-row"><span>Length:</span><span class="stat-val" id="p2LengthVal">3</span></div>
+        </div>
+
+        <div class="captured-section">
+          <h3>Activity Feed</h3>
+          <div class="log-stream" id="logStream"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    /* ====================================================
+       Snake Core Engine & 2-Player Versus Mechanics
+       ==================================================== */
+    const canvas = document.getElementById('snakeCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const GRID_SIZE = 25; // 25x25 grid
+    const CELL_PIXELS = canvas.width / GRID_SIZE; // 20px per cell
+
+    let mode = 'solo';
+    let isPaused = false;
+    let isGameOver = false;
+    let gameLoopTimer = null;
+
+    // Solo state
+    let snake = [];
+    let dir = { x: 1, y: 0 };
+    let nextDir = { x: 1, y: 0 };
+    let applesEaten = 0;
+    let gemsEaten = 0;
+    let score = 0;
+    let highScore = 0;
+
+    // Versus state
+    let p1Snake = [];
+    let p1Dir = { x: 1, y: 0 };
+    let p1NextDir = { x: 1, y: 0 };
+    let p1Apples = 0;
+
+    let p2Snake = [];
+    let p2Dir = { x: -1, y: 0 };
+    let p2NextDir = { x: -1, y: 0 };
+    let p2Apples = 0;
+
+    let p1Wins = 0;
+    let p2Wins = 0;
+
+    // Items
+    let food = { x: 15, y: 12 };
+    let bonusGem = null;
+    let gemTimer = null;
+
+    // Web Audio Synthesizer
+    function playTone(freq, type = 'sine', duration = 0.08, gainVal = 0.04) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const audioCtx = new AudioCtx();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function loadHighScore() {
+      const saved = localStorage.getItem('ows_snake_highscore');
+      highScore = saved ? parseInt(saved, 10) : 0;
+      if (mode === 'solo') document.getElementById('highScoreVal').textContent = highScore;
+    }
+
+    function saveHighScore() {
+      if (score > highScore) {
+        highScore = score;
+        localStorage.setItem('ows_snake_highscore', highScore);
+        document.getElementById('highScoreVal').textContent = highScore;
+      }
+    }
+
+    function getBaseInterval() {
+      const speed = document.getElementById('speedSetting').value;
+      if (speed === 'slow') return 140;
+      if (speed === 'fast') return 80;
+      return 110;
+    }
+
+    function getCurrentInterval() {
+      const base = getBaseInterval();
+      if (mode === 'solo') {
+        // Slightly speed up as snake consumes food
+        return Math.max(50, base - Math.floor(applesEaten * 1.5));
+      }
+      return base;
+    }
+
+    function initGame() {
+      if (gameLoopTimer) clearTimeout(gameLoopTimer);
+      if (gemTimer) clearTimeout(gemTimer);
+
+      mode = document.getElementById('gameMode').value;
+      isGameOver = false;
+      isPaused = false;
+      bonusGem = null;
+      document.getElementById('snakeOverlay').classList.remove('active');
+      document.getElementById('pauseBtn').textContent = 'Pause';
+
+      if (mode === 'solo') {
+        document.getElementById('soloStatsSection').style.display = 'block';
+        document.getElementById('vsStatsSection').style.display = 'none';
+        document.getElementById('soloHelp').style.display = 'block';
+        document.getElementById('vsHelp').style.display = 'none';
+        document.getElementById('p1LabelTitle').textContent = 'Score';
+        document.getElementById('p2LabelTitle').textContent = 'High Score';
+        document.getElementById('undoBtn').style.display = 'inline-block';
+        document.getElementById('dpadWrap').style.display = '';
+
+        loadHighScore();
+        score = 0;
+        applesEaten = 0;
+        gemsEaten = 0;
+        dir = { x: 1, y: 0 };
+        nextDir = { x: 1, y: 0 };
+
+        snake = [
+          { x: 8, y: 12 },
+          { x: 7, y: 12 },
+          { x: 6, y: 12 }
+        ];
+
+        document.getElementById('statusBox').textContent = 'Solo • Slithering';
+        document.getElementById('matchBadge').textContent = 'Active';
+        document.getElementById('matchBadge').style.background = 'var(--bg-component)';
+        updateStats();
+        spawnFood();
+        scheduleBonusGem();
+        logAction('Solo snake hunt started.');
+      } else {
+        // Versus Mode
+        document.getElementById('soloStatsSection').style.display = 'none';
+        document.getElementById('vsStatsSection').style.display = 'block';
+        document.getElementById('soloHelp').style.display = 'none';
+        document.getElementById('vsHelp').style.display = 'block';
+        document.getElementById('p1LabelTitle').textContent = 'P1 Wins';
+        document.getElementById('p2LabelTitle').textContent = 'P2 Wins';
+        document.getElementById('scoreVal').textContent = p1Wins;
+        document.getElementById('highScoreVal').textContent = p2Wins;
+        document.getElementById('undoBtn').style.display = 'none';
+        document.getElementById('dpadWrap').style.display = 'none';
+
+        p1Apples = 0;
+        p2Apples = 0;
+        p1Dir = { x: 1, y: 0 };
+        p1NextDir = { x: 1, y: 0 };
+        p2Dir = { x: -1, y: 0 };
+        p2NextDir = { x: -1, y: 0 };
+
+        p1Snake = [
+          { x: 5, y: 6 },
+          { x: 4, y: 6 },
+          { x: 3, y: 6 }
+        ];
+
+        p2Snake = [
+          { x: 19, y: 18 },
+          { x: 20, y: 18 },
+          { x: 21, y: 18 }
+        ];
+
+        document.getElementById('statusBox').textContent = '2P Battle • Active';
+        document.getElementById('matchBadge').textContent = 'Versus';
+        document.getElementById('matchBadge').style.background = 'var(--bg-component)';
+        updateStats();
+        spawnFood();
+        logAction('2-Player battle arena begun.');
+      }
+
+      tick();
+    }
+
+    function spawnFood() {
+      let valid = false;
+      while (!valid) {
+        food = {
+          x: Math.floor(Math.random() * GRID_SIZE),
+          y: Math.floor(Math.random() * GRID_SIZE)
+        };
+        valid = isCellFree(food.x, food.y);
+      }
+    }
+
+    function scheduleBonusGem() {
+      if (mode !== 'solo') return;
+      const delay = Math.floor(Math.random() * 8000) + 7000;
+      gemTimer = setTimeout(() => {
+        if (!isGameOver && !isPaused && !bonusGem) {
+          spawnBonusGem();
+        }
+      }, delay);
+    }
+
+    function spawnBonusGem() {
+      let valid = false;
+      let spot = null;
+      while (!valid) {
+        spot = {
+          x: Math.floor(Math.random() * GRID_SIZE),
+          y: Math.floor(Math.random() * GRID_SIZE)
+        };
+        valid = isCellFree(spot.x, spot.y) && !(spot.x === food.x && spot.y === food.y);
+      }
+      bonusGem = { ...spot, timeLeft: 40 }; // 40 ticks (~4.5s)
+      playTone(587, 'sine', 0.1, 0.04);
+      logAction('Bonus Gem appeared!');
+    }
+
+    function isCellFree(x, y) {
+      if (mode === 'solo') {
+        return !snake.some(seg => seg.x === x && seg.y === y);
+      }
+      return !p1Snake.some(seg => seg.x === x && seg.y === y) &&
+             !p2Snake.some(seg => seg.x === x && seg.y === y);
+    }
+
+    function tick() {
+      if (isGameOver) return;
+
+      if (!isPaused) {
+        if (mode === 'solo') {
+          updateSolo();
+        } else {
+          updateVersus();
+        }
+        render();
+      }
+
+      gameLoopTimer = setTimeout(tick, getCurrentInterval());
+    }
+
+    function updateSolo() {
+      dir = nextDir;
+      const wallRule = document.getElementById('wallRule').value;
+      const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+
+      // Wall handling
+      if (wallRule === 'wrap') {
+        if (head.x < 0) head.x = GRID_SIZE - 1;
+        if (head.x >= GRID_SIZE) head.x = 0;
+        if (head.y < 0) head.y = GRID_SIZE - 1;
+        if (head.y >= GRID_SIZE) head.y = 0;
+      } else {
+        if (head.x < 0 || head.x >= GRID_SIZE || head.y < 0 || head.y >= GRID_SIZE) {
+          triggerGameOver('Wall collision!');
+          return;
+        }
+      }
+
+      // Self collision
+      if (snake.some(seg => seg.x === head.x && seg.y === head.y)) {
+        triggerGameOver('Collided with your own body!');
+        return;
+      }
+
+      snake.unshift(head);
+
+      // Check food collision
+      if (head.x === food.x && head.y === food.y) {
+        applesEaten++;
+        score += 10;
+        playTone(440, 'triangle', 0.08, 0.04);
+        spawnFood();
+        updateStats();
+        saveHighScore();
+      } else if (bonusGem && head.x === bonusGem.x && head.y === bonusGem.y) {
+        gemsEaten++;
+        score += 50;
+        playTone(880, 'square', 0.14, 0.05);
+        logAction('Bonus Gem collected! +50 pts');
+        bonusGem = null;
+        updateStats();
+        saveHighScore();
+        scheduleBonusGem();
+      } else {
+        snake.pop();
+      }
+
+      // Gem timeout decay
+      if (bonusGem) {
+        bonusGem.timeLeft--;
+        if (bonusGem.timeLeft <= 0) {
+          bonusGem = null;
+          scheduleBonusGem();
+        }
+      }
+    }
+
+    function updateVersus() {
+      p1Dir = p1NextDir;
+      p2Dir = p2NextDir;
+      const wallRule = document.getElementById('wallRule').value;
+
+      const p1Head = { x: p1Snake[0].x + p1Dir.x, y: p1Snake[0].y + p1Dir.y };
+      const p2Head = { x: p2Snake[0].x + p2Dir.x, y: p2Snake[0].y + p2Dir.y };
+
+      // Wall handling P1
+      if (wallRule === 'wrap') {
+        if (p1Head.x < 0) p1Head.x = GRID_SIZE - 1;
+        if (p1Head.x >= GRID_SIZE) p1Head.x = 0;
+        if (p1Head.y < 0) p1Head.y = GRID_SIZE - 1;
+        if (p1Head.y >= GRID_SIZE) p1Head.y = 0;
+      }
+      // Wall handling P2
+      if (wallRule === 'wrap') {
+        if (p2Head.x < 0) p2Head.x = GRID_SIZE - 1;
+        if (p2Head.x >= GRID_SIZE) p2Head.x = 0;
+        if (p2Head.y < 0) p2Head.y = GRID_SIZE - 1;
+        if (p2Head.y >= GRID_SIZE) p2Head.y = 0;
+      }
+
+      let p1Dead = false;
+      let p2Dead = false;
+
+      // Solid wall crash
+      if (wallRule === 'solid') {
+        if (p1Head.x < 0 || p1Head.x >= GRID_SIZE || p1Head.y < 0 || p1Head.y >= GRID_SIZE) p1Dead = true;
+        if (p2Head.x < 0 || p2Head.x >= GRID_SIZE || p2Head.y < 0 || p2Head.y >= GRID_SIZE) p2Dead = true;
+      }
+
+      // Head-to-head mutual collision
+      if (p1Head.x === p2Head.x && p1Head.y === p2Head.y) {
+        triggerVersusOver(0, 'Head-on collision! Draw.');
+        return;
+      }
+
+      // P1 crashes into self or P2's body
+      if (p1Snake.some(seg => seg.x === p1Head.x && seg.y === p1Head.y) ||
+          p2Snake.some(seg => seg.x === p1Head.x && seg.y === p1Head.y)) {
+        p1Dead = true;
+      }
+
+      // P2 crashes into self or P1's body
+      if (p2Snake.some(seg => seg.x === p2Head.x && seg.y === p2Head.y) ||
+          p1Snake.some(seg => seg.x === p2Head.x && seg.y === p2Head.y)) {
+        p2Dead = true;
+      }
+
+      if (p1Dead && p2Dead) {
+        triggerVersusOver(0, 'Both players collided simultaneously!');
+        return;
+      } else if (p1Dead) {
+        triggerVersusOver(2, 'Player 1 crashed! Player 2 wins.');
+        return;
+      } else if (p2Dead) {
+        triggerVersusOver(1, 'Player 2 crashed! Player 1 wins.');
+        return;
+      }
+
+      // Move P1
+      p1Snake.unshift(p1Head);
+      if (p1Head.x === food.x && p1Head.y === food.y) {
+        p1Apples++;
+        playTone(440, 'triangle', 0.08, 0.04);
+        spawnFood();
+        updateStats();
+      } else {
+        p1Snake.pop();
+      }
+
+      // Move P2
+      p2Snake.unshift(p2Head);
+      if (p2Head.x === food.x && p2Head.y === food.y) {
+        p2Apples++;
+        playTone(440, 'triangle', 0.08, 0.04);
+        spawnFood();
+        updateStats();
+      } else {
+        p2Snake.pop();
+      }
+    }
+
+    /* ----------------------------------------------------
+       Rendering Engine
+       ---------------------------------------------------- */
+    function render() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Subtle background grid
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= GRID_SIZE; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * CELL_PIXELS, 0);
+        ctx.lineTo(i * CELL_PIXELS, canvas.height);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(0, i * CELL_PIXELS);
+        ctx.lineTo(canvas.width, i * CELL_PIXELS);
+        ctx.stroke();
+      }
+
+      // Draw Apple
+      ctx.fillStyle = '#e74c3c';
+      ctx.beginPath();
+      ctx.arc(
+        food.x * CELL_PIXELS + CELL_PIXELS / 2,
+        food.y * CELL_PIXELS + CELL_PIXELS / 2,
+        CELL_PIXELS * 0.42,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+
+      // Apple leaf highlight
+      ctx.fillStyle = '#2ecc71';
+      ctx.beginPath();
+      ctx.arc(
+        food.x * CELL_PIXELS + CELL_PIXELS * 0.65,
+        food.y * CELL_PIXELS + CELL_PIXELS * 0.25,
+        CELL_PIXELS * 0.16,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+
+      // Draw Bonus Gem (Solo Mode)
+      if (bonusGem) {
+        ctx.save();
+        ctx.fillStyle = '#f1c40f';
+        ctx.shadowColor = '#f39c12';
+        ctx.shadowBlur = 10;
+        const cx = bonusGem.x * CELL_PIXELS + CELL_PIXELS / 2;
+        const cy = bonusGem.y * CELL_PIXELS + CELL_PIXELS / 2;
+        const r = CELL_PIXELS * 0.4;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - r);
+        ctx.lineTo(cx + r, cy);
+        ctx.lineTo(cx, cy + r);
+        ctx.lineTo(cx - r, cy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Draw Snakes
+      if (mode === 'solo') {
+        drawSnake(snake, '#2ecc71', '#27ae60', '#1abc9c');
+      } else {
+        drawSnake(p1Snake, '#2ecc71', '#27ae60', '#1abc9c');
+        drawSnake(p2Snake, '#e67e22', '#d35400', '#f39c12');
+      }
+    }
+
+    function drawSnake(body, headColor, bodyColor, eyeColor) {
+      body.forEach((seg, index) => {
+        const x = seg.x * CELL_PIXELS;
+        const y = seg.y * CELL_PIXELS;
+
+        if (index === 0) {
+          // Head
+          ctx.fillStyle = headColor;
+          ctx.beginPath();
+          ctx.roundRect(x + 1, y + 1, CELL_PIXELS - 2, CELL_PIXELS - 2, 6);
+          ctx.fill();
+
+          // Eyes
+          ctx.fillStyle = eyeColor;
+          ctx.beginPath();
+          ctx.arc(x + CELL_PIXELS * 0.35, y + CELL_PIXELS * 0.35, 2.5, 0, Math.PI * 2);
+          ctx.arc(x + CELL_PIXELS * 0.65, y + CELL_PIXELS * 0.35, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Body segments
+          ctx.fillStyle = bodyColor;
+          ctx.beginPath();
+          ctx.roundRect(x + 1.5, y + 1.5, CELL_PIXELS - 3, CELL_PIXELS - 3, 4);
+          ctx.fill();
+        }
+      });
+    }
+
+    function triggerGameOver(reason) {
+      isGameOver = true;
+      playTone(160, 'sawtooth', 0.4, 0.06);
+      saveHighScore();
+
+      document.getElementById('overlayTitle').textContent = 'Game Over';
+      document.getElementById('overlayMessage').textContent = `${reason} Final Score: ${score}`;
+      document.getElementById('statusBox').textContent = 'Match Finished';
+      document.getElementById('matchBadge').textContent = 'Defeat';
+      document.getElementById('matchBadge').style.background = '#c0392b';
+      document.getElementById('snakeOverlay').classList.add('active');
+      logAction(`Game Over: ${reason}`);
+    }
+
+    function triggerVersusOver(winnerId, reason) {
+      isGameOver = true;
+      playTone(winnerId === 0 ? 180 : 520, 'square', 0.35, 0.06);
+
+      if (winnerId === 1) {
+        p1Wins++;
+        document.getElementById('overlayTitle').textContent = 'Player 1 Wins!';
+        document.getElementById('statusBox').textContent = 'P1 Victorious';
+      } else if (winnerId === 2) {
+        p2Wins++;
+        document.getElementById('overlayTitle').textContent = 'Player 2 Wins!';
+        document.getElementById('statusBox').textContent = 'P2 Victorious';
+      } else {
+        document.getElementById('overlayTitle').textContent = 'Round Draw!';
+        document.getElementById('statusBox').textContent = 'Match Drawn';
+      }
+
+      document.getElementById('overlayMessage').textContent = reason;
+      document.getElementById('scoreVal').textContent = p1Wins;
+      document.getElementById('highScoreVal').textContent = p2Wins;
+      document.getElementById('matchBadge').textContent = 'Finished';
+      document.getElementById('snakeOverlay').classList.add('active');
+      logAction(`2P Match: ${reason}`);
+    }
+
+    function togglePause() {
+      if (isGameOver) return;
+      isPaused = !isPaused;
+      document.getElementById('pauseBtn').textContent = isPaused ? 'Resume' : 'Pause';
+      document.getElementById('statusBox').textContent = isPaused ? 'Game Paused' : 'Slithering';
+      logAction(isPaused ? 'Game paused.' : 'Game resumed.');
+    }
+
+    function updateStats() {
+      if (mode === 'solo') {
+        document.getElementById('scoreVal').textContent = score;
+        document.getElementById('applesCountText').textContent = `Apples: ${applesEaten}`;
+        document.getElementById('gemsCountText').textContent = `Golden Gems: ${gemsEaten}`;
+        document.getElementById('lengthText').textContent = `Length: ${snake.length} cells`;
+      } else {
+        document.getElementById('p1ApplesVal').textContent = p1Apples;
+        document.getElementById('p1LengthVal').textContent = p1Snake.length;
+        document.getElementById('p2ApplesVal').textContent = p2Apples;
+        document.getElementById('p2LengthVal').textContent = p2Snake.length;
+      }
+    }
+
+    function logAction(msg) {
+      const stream = document.getElementById('logStream');
+      const item = document.createElement('div');
+      item.className = 'log-entry';
+      item.textContent = msg;
+      stream.prepend(item);
+      while (stream.children.length > 20) stream.removeChild(stream.lastChild);
+    }
+
+    /* ----------------------------------------------------
+       Keyboard & Touch Controls
+       ---------------------------------------------------- */
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+        e.preventDefault();
+      }
+
+      if (e.key === 'p' || e.key === 'P' || e.key === ' ') {
+        togglePause();
+        return;
+      }
+
+      if (isPaused || isGameOver) return;
+
+      if (mode === 'solo') {
+        switch (e.key) {
+          case 'ArrowUp': case 'w': case 'W':
+            if (dir.y === 0) nextDir = { x: 0, y: -1 };
+            break;
+          case 'ArrowDown': case 's': case 'S':
+            if (dir.y === 0) nextDir = { x: 0, y: 1 };
+            break;
+          case 'ArrowLeft': case 'a': case 'A':
+            if (dir.x === 0) nextDir = { x: -1, y: 0 };
+            break;
+          case 'ArrowRight': case 'd': case 'D':
+            if (dir.x === 0) nextDir = { x: 1, y: 0 };
+            break;
+        }
+      } else {
+        // P1 Controls (WASD)
+        switch (e.code) {
+          case 'KeyW': if (p1Dir.y === 0) p1NextDir = { x: 0, y: -1 }; break;
+          case 'KeyS': if (p1Dir.y === 0) p1NextDir = { x: 0, y: 1 }; break;
+          case 'KeyA': if (p1Dir.x === 0) p1NextDir = { x: -1, y: 0 }; break;
+          case 'KeyD': if (p1Dir.x === 0) p1NextDir = { x: 1, y: 0 }; break;
+        }
+
+        // P2 Controls (Arrows)
+        switch (e.code) {
+          case 'ArrowUp': if (p2Dir.y === 0) p2NextDir = { x: 0, y: -1 }; break;
+          case 'ArrowDown': if (p2Dir.y === 0) p2NextDir = { x: 0, y: 1 }; break;
+          case 'ArrowLeft': if (p2Dir.x === 0) p2NextDir = { x: -1, y: 0 }; break;
+          case 'ArrowRight': if (p2Dir.x === 0) p2NextDir = { x: 1, y: 0 }; break;
+        }
+      }
+    });
+
+    // Touch D-Pad
+    document.getElementById('dUp').addEventListener('click', () => {
+      if (mode === 'solo' && dir.y === 0) nextDir = { x: 0, y: -1 };
+    });
+    document.getElementById('dDown').addEventListener('click', () => {
+      if (mode === 'solo' && dir.y === 0) nextDir = { x: 0, y: 1 };
+    });
+    document.getElementById('dLeft').addEventListener('click', () => {
+      if (mode === 'solo' && dir.x === 0) nextDir = { x: -1, y: 0 };
+    });
+    document.getElementById('dRight').addEventListener('click', () => {
+      if (mode === 'solo' && dir.x === 0) nextDir = { x: 1, y: 0 };
+    });
+
+    // Sidebar button listeners
+    document.getElementById('resetBtn').addEventListener('click', initGame);
+    document.getElementById('overlayRestartBtn').addEventListener('click', initGame);
+    document.getElementById('pauseBtn').addEventListener('click', togglePause);
+    document.getElementById('undoBtn').addEventListener('click', () => {
+      localStorage.removeItem('ows_snake_highscore');
+      highScore = 0;
+      document.getElementById('highScoreVal').textContent = '0';
+      logAction('High score cleared.');
+    });
+    document.getElementById('gameMode').addEventListener('change', initGame);
+    document.getElementById('wallRule').addEventListener('change', initGame);
+
+    // Boot
+    initGame();
+  </script>
+</body>
+</html>

@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+
+
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OWS - Dog Dig: Bone Hunter</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    /* ----------------------------------------------------
+       Dog Dig Specific Canvas, Soil & HUD Styling
+       ---------------------------------------------------- */
+    .dig-arena-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      width: 100%;
+      height: 100%;
+      position: relative;
+      user-select: none;
+      touch-action: none;
+    }
+
+
+.canvas-stage {
+  position: relative;
+  background: #110d0a;
+  border: 4px solid var(--bg-component);
+  border-radius: 8px;
+  box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.9), 0 8px 24px rgba(0, 0, 0, 0.5);
+  line-height: 0;
+  overflow: hidden;
+}
+
+#digCanvas {
+  display: block;
+  width: clamp(280px, 68vh, 480px);
+  aspect-ratio: 16 / 15;
+  background: #2a1810;
+  image-rendering: pixelated;
+}
+
+/* Modal Overlay (Victory / Game Over / Pause) */
+.dig-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(18, 12, 8, 0.9);
+  backdrop-filter: blur(4px);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  gap: 14px;
+  text-align: center;
+  padding: 20px;
+}
+
+.dig-overlay.active {
+  display: flex;
+  animation: fadeIn 0.2s ease-out forwards;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.dig-overlay h2 {
+  font-size: 2.3rem;
+  font-weight: 800;
+  margin: 0;
+  color: #f39c12;
+  text-shadow: 0 0 14px rgba(243, 156, 18, 0.6);
+}
+
+.dig-overlay p {
+  color: var(--text-muted);
+  font-size: 1rem;
+}
+
+.guidelines-box {
+  background: var(--bg-component);
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  box-shadow: var(--shadow-subtle);
+  border-left: 3px solid var(--accent-orange);
+}
+
+.guidelines-box ul {
+  margin: 6px 0 0 16px;
+  color: var(--text-muted);
+}
+
+.key-hint {
+  display: inline-block;
+  padding: 2px 6px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-family: monospace;
+  color: #fff;
+}
+
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 0;
+  font-size: 0.84rem;
+}
+
+.stat-val {
+  font-weight: bold;
+  font-family: 'Courier New', Courier, monospace;
+}
+
+.log-stream {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 130px;
+  overflow-y: auto;
+  font-size: 0.76rem;
+  margin-top: 8px;
+  padding-right: 4px;
+}
+
+.log-entry {
+  background: rgba(0, 0, 0, 0.25);
+  padding: 4px 6px;
+  border-radius: 4px;
+  border-left: 2px solid var(--accent-orange);
+  color: var(--text-main);
+}
+
+/* Mobile D-Pad Controls */
+.mobile-controls {
+  display: none;
+  width: 100%;
+  max-width: 320px;
+  margin-top: 14px;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(2, 44px);
+  gap: 8px;
+}
+
+.ctrl-btn {
+  padding: 0;
+  background: var(--bg-component);
+  color: #fff;
+  border: 1px solid #555;
+  border-radius: 8px;
+  font-size: 1.15rem;
+  font-weight: bold;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+}
+
+.ctrl-btn:active {
+  background: var(--accent-orange);
+  transform: scale(0.95);
+}
+
+@media (max-width: 1150px) {
+  .mobile-controls {
+    display: grid;
+  }
+}
+
+
+  </style>
+</head>
+<body>
+
+
+  <!-- Navigation injected via shared script -->
+
+
+  <script src="/nav.js" defer></script>
+  <div id="nav-placeholder"></div>
+
+
+  <div class="split-layout">
+    <!-- LEFT PANEL: Dog Status, Bones, Energy & Instructions -->
+    <aside class="side-panel">
+      <h1>Dog Dig</h1>
+
+
+  <div class="status-box" id="statusBox">Dig down to find buried bones!</div>
+
+  <!-- Live Stats & Energy Cards -->
+  <div class="timers-container">
+    <div id="energyCard" class="timer active-timer">
+      <span class="timer-label">Dog Energy</span>
+      <span class="time-text" id="energyVal">100%</span>
+    </div>
+    <div id="bonesCard" class="timer">
+      <span class="timer-label">Bones Left</span>
+      <span class="time-text" id="bonesVal">10</span>
+    </div>
+  </div>
+
+  <!-- Setup Controls -->
+  <div class="setup-box">
+    <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+      <label for="yardSelect">Yard Depth:</label>
+      <select id="yardSelect">
+        <option value="shallow">Backyard (Easy)</option>
+        <option value="standard" selected>Park (Normal)</option>
+        <option value="deep">Quarry (Deep)</option>
+      </select>
+    </div>
+
+    <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+      <label for="hazardToggle">Falling Rocks:</label>
+      <select id="hazardToggle">
+        <option value="on" selected>Active Hazard</option>
+        <option value="off">Disabled</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Guidelines Box -->
+  <div class="guidelines-box">
+    <strong>How to Dig:</strong>
+    <ul>
+      <li><span class="key-hint">◄</span> <span class="key-hint">►</span> / <span class="key-hint">A</span> <span class="key-hint">D</span> : Walk / Tunnel Left & Right</li>
+      <li><span class="key-hint">▼</span> / <span class="key-hint">S</span> : Dig Downwards</li>
+      <li><span class="key-hint">▲</span> / <span class="key-hint">W</span> : Climb Tunnels Upwards</li>
+      <li>🍖 <strong>Treats:</strong> Restore +30 Energy</li>
+      <li>💎 <strong>Gems:</strong> Bonus points (+250)</li>
+      <li>🪨 <strong>Boulders:</strong> Fall when soil beneath is dug out!</li>
+      <li><span class="key-hint">P</span> : Pause Match</li>
+    </ul>
+  </div>
+
+  <!-- Action Buttons -->
+  <button id="barkBtn">Bark 🐾 (Distract)</button>
+  <button id="undoBtn">Eat Treat (+30 Energy)</button>
+  <button id="resetBtn">New Dig</button>
+</aside>
+
+<!-- CENTER & RIGHT: Grid Viewport & Material Panel -->
+<div class="board-and-material">
+  <main class="game-container" style="background: #000;">
+    <div class="dig-arena-wrap">
+      <div class="canvas-stage">
+        <canvas id="digCanvas" width="480" height="450"></canvas>
+      </div>
+
+      <!-- Mobile Controls -->
+      <div class="mobile-controls">
+        <div></div>
+        <button class="ctrl-btn" id="mUp">▲</button>
+        <div></div>
+        <button class="ctrl-btn" id="mLeft">◄</button>
+        <button class="ctrl-btn" id="mDown">▼</button>
+        <button class="ctrl-btn" id="mRight">►</button>
+      </div>
+
+      <!-- Modal Overlay -->
+      <div class="dig-overlay" id="digOverlay">
+        <h2 id="overlayTitle">Tired Pup!</h2>
+        <p id="overlayMessage">Ran out of energy while digging.</p>
+        <button id="overlayRestartBtn">Dig Again</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Right Meta / Bag Panel -->
+  <aside class="material-panel">
+    <h2>Buried Cache</h2>
+    <div class="material-status" id="matchBadge">Excavating</div>
+
+    <div class="captured-section">
+      <h3>Collection Progress</h3>
+      <div class="stat-row"><span>Bones Found:</span><span class="stat-val" id="bonesFoundVal" style="color: #f1c40f;">0/10</span></div>
+      <div class="stat-row"><span>Gems Excavated:</span><span class="stat-val" id="gemsVal" style="color: #3498db;">0</span></div>
+      <div class="stat-row"><span>Dirt Cleared:</span><span class="stat-val" id="dirtVal">0</span></div>
+      <div class="stat-row"><span>Total Score:</span><span class="stat-val" id="scoreVal" style="color: var(--accent-orange);">0</span></div>
+    </div>
+
+    <div class="captured-section">
+      <h3>Underground Feed</h3>
+      <div class="log-stream" id="logStream"></div>
+    </div>
+  </aside>
+</div>
+
+
+  <script>
+    /* ====================================================
+       Dog Dig Engine: Tile Grid, Digging, Falling Boulders
+       ==================================================== */
+    const canvas = document.getElementById('digCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const COLS = 16;
+    const ROWS = 15;
+    const TILE = 30; // 16 * 30 = 480w, 15 * 30 = 450h
+
+    // Tile IDs:
+    // 0: Sky/Empty Air, 1: Grass Surface, 2: Dirt, 3: Dense Clay,
+    // 4: Boulder, 5: Bone, 6: Treat, 7: Gem
+    let grid = [];
+    let boulders = [];
+
+    const dog = {
+      col: 8,
+      row: 0,
+      facing: 'right',
+      digging: false,
+      digTimer: 0,
+      frame: 0
+    };
+
+    let energy = 100;
+    let score = 0;
+    let bonesLeft = 10;
+    let bonesFound = 0;
+    let gemsFound = 0;
+    let dirtCleared = 0;
+    let isGameOver = false;
+    let isPaused = false;
+    let animId = null;
+    let lastFallTime = 0;
+
+    // Web Audio Synthesizer
+    function playTone(freq, type = 'sine', duration = 0.08, gainVal = 0.04) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const audioCtx = new AudioCtx();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function initGame() {
+      grid = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+      boulders = [];
+
+      energy = 100;
+      score = 0;
+      bonesFound = 0;
+      gemsFound = 0;
+      dirtCleared = 0;
+      isGameOver = false;
+      isPaused = false;
+
+      // Surface air
+      for (let c = 0; c < COLS; c++) {
+        grid[0][c] = 0; // Surface sky air
+        grid[1][c] = 1; // Top grassy lawn
+      }
+
+      // Soil layer filling
+      for (let r = 2; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          grid[r][c] = r > 8 ? 3 : 2; // Deep clay vs dirt
+        }
+      }
+
+      // Scatter 10 Bones
+      let bonesPlaced = 0;
+      while (bonesPlaced < 10) {
+        const r = 3 + Math.floor(Math.random() * (ROWS - 3));
+        const c = Math.floor(Math.random() * COLS);
+        if (grid[r][c] === 2 || grid[r][c] === 3) {
+          grid[r][c] = 5;
+          bonesPlaced++;
+        }
+      }
+      bonesLeft = bonesPlaced;
+
+      // Scatter Boulders
+      for (let i = 0; i < 9; i++) {
+        const r = 2 + Math.floor(Math.random() * (ROWS - 3));
+        const c = Math.floor(Math.random() * COLS);
+        if (grid[r][c] === 2 || grid[r][c] === 3) {
+          grid[r][c] = 4;
+        }
+      }
+
+      // Scatter Treats and Gems
+      for (let i = 0; i < 5; i++) {
+        const r = 2 + Math.floor(Math.random() * (ROWS - 3));
+        const c = Math.floor(Math.random() * COLS);
+        if (grid[r][c] === 2 || grid[r][c] === 3) {
+          grid[r][c] = 6; // Treat
+        }
+      }
+
+      for (let i = 0; i < 6; i++) {
+        const r = 3 + Math.floor(Math.random() * (ROWS - 3));
+        const c = Math.floor(Math.random() * COLS);
+        if (grid[r][c] === 2 || grid[r][c] === 3) {
+          grid[r][c] = 7; // Gem
+        }
+      }
+
+      // Dog initial spawn on surface lawn
+      dog.col = 7;
+      dog.row = 1;
+      grid[1][7] = 0; // Dig out surface spawn hole
+
+      document.getElementById('digOverlay').classList.remove('active');
+      document.getElementById('matchBadge').textContent = 'Excavating';
+      document.getElementById('matchBadge').style.background = 'var(--bg-component)';
+      document.getElementById('statusBox').textContent = 'Dig down to find buried bones!';
+
+      updateHUD();
+      logAction('Yard survey started. Dig, pup, dig!');
+
+      if (animId) cancelAnimationFrame(animId);
+      animId = requestAnimationFrame(gameLoop);
+    }
+
+    function moveDog(dCol, dRow) {
+      if (isGameOver || isPaused) return;
+
+      const nCol = dog.col + dCol;
+      const nRow = dog.row + dRow;
+
+      if (dCol > 0) dog.facing = 'right';
+      if (dCol < 0) dog.facing = 'left';
+
+      // Boundary checks
+      if (nCol < 0 || nCol >= COLS || nRow < 0 || nRow >= ROWS) return;
+
+      const targetTile = grid[nRow][nCol];
+
+      // Cannot walk into solid boulder
+      if (targetTile === 4) {
+        // Can push boulder horizontally if there's open space behind it
+        if (dRow === 0 && dCol !== 0) {
+          const behindCol = nCol + dCol;
+          if (behindCol >= 0 && behindCol < COLS && grid[nRow][behindCol] === 0) {
+            grid[nRow][behindCol] = 4;
+            grid[nRow][nCol] = 0;
+            dog.col = nCol;
+            dog.row = nRow;
+            playTone(160, 'sawtooth', 0.1, 0.05);
+            logAction('Pushed a heavy boulder!');
+            drainEnergy(2);
+            updateHUD();
+            return;
+          }
+        }
+        playTone(110, 'sine', 0.05, 0.02);
+        return;
+      }
+
+      // Digging through dirt, grass, clay
+      if (targetTile === 1 || targetTile === 2 || targetTile === 3) {
+        grid[nRow][nCol] = 0;
+        dirtCleared++;
+        score += 10;
+        drainEnergy(1.5);
+        playTone(210 + Math.random() * 40, 'triangle', 0.06, 0.03);
+      } 
+      // Excavating Bone!
+      else if (targetTile === 5) {
+        grid[nRow][nCol] = 0;
+        bonesFound++;
+        bonesLeft--;
+        score += 200;
+        playTone(587, 'square', 0.2, 0.06);
+        logAction(`Bone discovered! (${bonesFound}/10)`);
+        if (bonesLeft <= 0) {
+          triggerVictory();
+          return;
+        }
+      }
+      // Eating Dog Treat
+      else if (targetTile === 6) {
+        grid[nRow][nCol] = 0;
+        energy = Math.min(100, energy + 30);
+        score += 50;
+        playTone(660, 'sine', 0.14, 0.05);
+        logAction('Chewed a tasty treat! (+30 Energy)');
+      }
+      // Sparkling Gem
+      else if (targetTile === 7) {
+        grid[nRow][nCol] = 0;
+        gemsFound++;
+        score += 250;
+        playTone(880, 'triangle', 0.18, 0.05);
+        logAction('Sparkling gem excavated! (+250 Pts)');
+      }
+      // Free tunnel passage
+      else {
+        drainEnergy(0.4);
+      }
+
+      dog.col = nCol;
+      dog.row = nRow;
+      dog.frame++;
+      updateHUD();
+    }
+
+    function drainEnergy(amt) {
+      energy -= amt;
+      if (energy <= 0) {
+        energy = 0;
+        triggerGameOver('Exhausted! Pup needs a warm nap.');
+      }
+    }
+
+    // Gravity for boulders and falling items
+    function updatePhysics() {
+      const hazardOn = document.getElementById('hazardToggle').value === 'on';
+
+      // Sweep from bottom to top so falling tiles drop cleanly
+      for (let r = ROWS - 2; r >= 0; r--) {
+        for (let c = 0; c < COLS; c++) {
+          if (grid[r][c] === 4) { // Boulder
+            const below = grid[r + 1][c];
+            if (below === 0) {
+              // Crush dog if standing directly underneath
+              if (dog.col === c && dog.row === r + 1 && hazardOn) {
+                triggerGameOver('Ouch! Squished by a tumbling boulder.');
+                return;
+              }
+              grid[r + 1][c] = 4;
+              grid[r][c] = 0;
+              playTone(120, 'sawtooth', 0.06, 0.04);
+            }
+          }
+        }
+      }
+    }
+
+    function triggerGameOver(reason) {
+      isGameOver = true;
+      playTone(140, 'sawtooth', 0.35, 0.08);
+      document.getElementById('overlayTitle').textContent = 'Dog Dig Over';
+      document.getElementById('overlayMessage').textContent = reason;
+      document.getElementById('digOverlay').classList.add('active');
+      document.getElementById('matchBadge').textContent = 'Tired Out';
+      document.getElementById('matchBadge').style.background = '#802020';
+      logAction(`Game Over: ${reason}`);
+    }
+
+    function triggerVictory() {
+      isGameOver = true;
+      playTone(659, 'sine', 0.15, 0.06);
+      setTimeout(() => playTone(880, 'sine', 0.3, 0.08), 160);
+      document.getElementById('overlayTitle').textContent = 'Good Boy!';
+      document.getElementById('overlayMessage').textContent = `All 10 bones unearthed! Final Score: ${score}`;
+      document.getElementById('digOverlay').classList.add('active');
+      document.getElementById('matchBadge').textContent = 'Yard Master';
+      document.getElementById('matchBadge').style.background = '#27ae60';
+      logAction('Victory! All hidden bones fetched!');
+    }
+
+    function updateHUD() {
+      document.getElementById('energyVal').textContent = `${Math.round(energy)}%`;
+      document.getElementById('bonesVal').textContent = bonesLeft;
+      document.getElementById('bonesFoundVal').textContent = `${bonesFound}/10`;
+      document.getElementById('gemsVal').textContent = gemsFound;
+      document.getElementById('dirtVal').textContent = dirtCleared;
+      document.getElementById('scoreVal').textContent = score;
+
+      const eCard = document.getElementById('energyCard');
+      if (energy < 25) {
+        eCard.style.borderColor = '#ff4d4d';
+        eCard.style.color = '#ff4d4d';
+      } else {
+        eCard.style.borderColor = '';
+        eCard.style.color = '';
+      }
+    }
+
+    function logAction(msg) {
+      const stream = document.getElementById('logStream');
+      const item = document.createElement('div');
+      item.className = 'log-entry';
+      item.textContent = msg;
+      stream.prepend(item);
+      while (stream.children.length > 20) stream.removeChild(stream.lastChild);
+    }
+
+    // Keyboard bindings
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+        e.preventDefault();
+      }
+
+      switch (e.key) {
+        case 'ArrowLeft':
+        case 'a':
+        case 'A':
+          moveDog(-1, 0);
+          break;
+        case 'ArrowRight':
+        case 'd':
+        case 'D':
+          moveDog(1, 0);
+          break;
+        case 'ArrowUp':
+        case 'w':
+        case 'W':
+          moveDog(0, -1);
+          break;
+        case 'ArrowDown':
+        case 's':
+        case 'S':
+          moveDog(0, 1);
+          break;
+        case 'p':
+        case 'P':
+          isPaused = !isPaused;
+          document.getElementById('statusBox').textContent = isPaused ? 'Yard Paused' : 'Dig down to find buried bones!';
+          break;
+      }
+    });
+
+    // Mobile / Screen Controls
+    document.getElementById('mUp').addEventListener('click', () => moveDog(0, -1));
+    document.getElementById('mDown').addEventListener('click', () => moveDog(0, 1));
+    document.getElementById('mLeft').addEventListener('click', () => moveDog(-1, 0));
+    document.getElementById('mRight').addEventListener('click', () => moveDog(1, 0));
+
+    document.getElementById('barkBtn').addEventListener('click', () => {
+      playTone(400, 'square', 0.08, 0.06);
+      setTimeout(() => playTone(360, 'square', 0.12, 0.06), 90);
+      logAction('Woof! The dog barked happily!');
+    });
+
+    document.getElementById('undoBtn').addEventListener('click', () => {
+      if (isGameOver) return;
+      energy = Math.min(100, energy + 30);
+      playTone(600, 'sine', 0.1, 0.04);
+      logAction('Treated the dog from pantry (+30 Energy)');
+      updateHUD();
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', initGame);
+    document.getElementById('overlayRestartBtn').addEventListener('click', initGame);
+    document.getElementById('yardSelect').addEventListener('change', initGame);
+
+    /* ====================================================
+       Rendering: Dog, Dirt, Bones, Rocks, Gems
+       ==================================================== */
+    function render() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const x = c * TILE;
+          const y = r * TILE;
+          const tile = grid[r][c];
+
+          // Empty Sky
+          if (r === 0 && tile === 0) {
+            ctx.fillStyle = '#4a90e2';
+            ctx.fillRect(x, y, TILE, TILE);
+            // Sun glow in corner
+            if (c === 15) {
+              ctx.fillStyle = '#f1c40f';
+              ctx.beginPath();
+              ctx.arc(x + 20, y + 10, 14, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            continue;
+          }
+
+          // Open dug tunnel
+          if (tile === 0) {
+            ctx.fillStyle = '#1e140d';
+            ctx.fillRect(x, y, TILE, TILE);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+            ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
+            continue;
+          }
+
+          // Surface Grass
+          if (tile === 1) {
+            ctx.fillStyle = '#3ca34f';
+            ctx.fillRect(x, y, TILE, 8);
+            ctx.fillStyle = '#5c3a21';
+            ctx.fillRect(x, y + 8, TILE, TILE - 8);
+            continue;
+          }
+
+          // Regular Dirt
+          if (tile === 2) {
+            ctx.fillStyle = (c + r) % 2 === 0 ? '#634226' : '#593a20';
+            ctx.fillRect(x, y, TILE, TILE);
+            // Dirt grain
+            ctx.fillStyle = '#422914';
+            ctx.fillRect(x + 5, y + 6, 3, 3);
+            ctx.fillRect(x + 20, y + 18, 4, 3);
+            continue;
+          }
+
+          // Deep Clay
+          if (tile === 3) {
+            ctx.fillStyle = (c + r) % 2 === 0 ? '#7a3b1d' : '#6f3317';
+            ctx.fillRect(x, y, TILE, TILE);
+            ctx.fillStyle = '#52220d';
+            ctx.fillRect(x + 8, y + 10, 4, 4);
+            ctx.fillRect(x + 18, y + 22, 3, 3);
+            continue;
+          }
+
+          // Heavy Boulder
+          if (tile === 4) {
+            ctx.fillStyle = '#1e140d';
+            ctx.fillRect(x, y, TILE, TILE);
+            ctx.fillStyle = '#838e96';
+            ctx.beginPath();
+            ctx.arc(x + 15, y + 15, 12, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#b0bac1';
+            ctx.beginPath();
+            ctx.arc(x + 11, y + 11, 4, 0, Math.PI * 2);
+            ctx.fill();
+            continue;
+          }
+
+          // Buried Bone
+          if (tile === 5) {
+            ctx.fillStyle = '#5c3a21';
+            ctx.fillRect(x, y, TILE, TILE);
+            // White bone graphic
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(x + 8, y + 13, 14, 4);
+            ctx.beginPath();
+            ctx.arc(x + 8, y + 12, 3, 0, Math.PI * 2);
+            ctx.arc(x + 8, y + 18, 3, 0, Math.PI * 2);
+            ctx.arc(x + 22, y + 12, 3, 0, Math.PI * 2);
+            ctx.arc(x + 22, y + 18, 3, 0, Math.PI * 2);
+            ctx.fill();
+            continue;
+          }
+
+          // Dog Treat (Bone-shaped biscuit)
+          if (tile === 6) {
+            ctx.fillStyle = '#5c3a21';
+            ctx.fillRect(x, y, TILE, TILE);
+            ctx.fillStyle = '#d35400';
+            ctx.beginPath();
+            ctx.arc(x + 15, y + 15, 7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#f39c12';
+            ctx.beginPath();
+            ctx.arc(x + 15, y + 15, 4, 0, Math.PI * 2);
+            ctx.fill();
+            continue;
+          }
+
+          // Sparkling Gem
+          if (tile === 7) {
+            ctx.fillStyle = '#5c3a21';
+            ctx.fillRect(x, y, TILE, TILE);
+            ctx.fillStyle = '#00d8f6';
+            ctx.beginPath();
+            ctx.moveTo(x + 15, y + 7);
+            ctx.lineTo(x + 23, y + 15);
+            ctx.lineTo(x + 15, y + 23);
+            ctx.lineTo(x + 7, y + 15);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(x + 13, y + 11, 4, 4);
+            continue;
+          }
+        }
+      }
+
+      drawDog();
+    }
+
+    function drawDog() {
+      const dx = dog.col * TILE;
+      const dy = dog.row * TILE;
+      const isRight = dog.facing === 'right';
+
+      ctx.save();
+      ctx.translate(dx + 15, dy + 15);
+      if (!isRight) ctx.scale(-1, 1);
+
+      // Dog Golden Body
+      ctx.fillStyle = '#e67e22';
+      ctx.beginPath();
+      ctx.roundRect(-10, -5, 18, 12, 4);
+      ctx.fill();
+
+      // Dog Head
+      ctx.fillStyle = '#f39c12';
+      ctx.beginPath();
+      ctx.roundRect(0, -11, 12, 10, 3);
+      ctx.fill();
+
+      // Floppy Ear
+      ctx.fillStyle = '#ba4a00';
+      ctx.beginPath();
+      ctx.roundRect(-2, -10, 5, 8, 2);
+      ctx.fill();
+
+      // Snout & Nose
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(7, -6, 5, 4);
+      ctx.fillStyle = '#111111';
+      ctx.fillRect(10, -7, 3, 3);
+
+      // Eye
+      ctx.fillStyle = '#111111';
+      ctx.fillRect(4, -9, 2, 2);
+
+      // Wagging Tail
+      const tailWiggle = Math.sin(Date.now() / 150) * 4;
+      ctx.strokeStyle = '#e67e22';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-10, 0);
+      ctx.lineTo(-14, -6 + tailWiggle);
+      ctx.stroke();
+
+      // Paws
+      ctx.fillStyle = '#ba4a00';
+      ctx.fillRect(-6, 7, 4, 4);
+      ctx.fillRect(3, 7, 4, 4);
+
+      ctx.restore();
+    }
+
+    function gameLoop(time = 0) {
+      if (!isPaused && !isGameOver) {
+        if (time - lastFallTime > 320) {
+          updatePhysics();
+          lastFallTime = time;
+        }
+      }
+      render();
+      animId = requestAnimationFrame(gameLoop);
+    }
+
+    initGame();
+  </script>
+
+
+</body>
+</html>
