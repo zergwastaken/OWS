@@ -1,7 +1,7 @@
 // nav.js
 document.addEventListener("DOMContentLoaded", () => {
   // Fetch the nav.html file
-  fetch('nav.html')
+  fetch('/nav.html')
     .then(response => {
       if (!response.ok) {
         throw new Error('Failed to load nav bar');

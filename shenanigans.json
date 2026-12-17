@@ -1,0 +1,150 @@
+
+[
+  {
+    "id": "2048",
+    "title": "2048",
+    "icon": "🔢",
+    "desc": "Join numbers to hit the 2048 tile.",
+    "category": "solo",
+    "url": "shenanigans/solo/2048.html"
+  },
+  {
+    "id": "blackjack",
+    "title": "Blackjack",
+    "icon": "🃏",
+    "desc": "Hit, stand, double down & split against dealer 17.",
+    "category": "solo",
+    "url": "shenanigans/solo/blackjack.html"
+  },
+  {
+    "id": "snake",
+    "title": "Snake",
+    "icon": "🐍",
+    "desc": "Munch apples, grab golden gems, and avoid crashing.",
+    "category": "solo",
+    "url": "shenanigans/solo/snake.html"
+  },
+  {
+    "id": "solo-chess",
+    "title": "Chess (AI)",
+    "icon": "♟️",
+    "desc": "Play classic chess against tactical engine AI.",
+    "category": "solo",
+    "url": "shenanigans/solo/chess.html"
+  },
+  {
+    "id": "solo-tetris",
+    "title": "Solo Tetris",
+    "icon": "🧩",
+    "desc": "Classic marathon stacking with SRS kicks & ghost piece.",
+    "category": "solo",
+    "url": "shenanigans/solo/tetris.html"
+  },
+  {
+    "id": "dog-dig",
+    "title": "Dog Dig",
+    "icon": "🐶",
+    "desc": "Carve tunnels underground, unearth bones & eat biscuits.",
+    "category": "solo",
+    "url": "shenanigans/solo/dog-dig.html"
+  },
+  {
+    "id": "wordle",
+    "title": "Wordle",
+    "icon": "🔠",
+    "desc": "Guess the word.",
+    "category": "solo",
+    "url": "shenanigans/solo/wordle.html"
+  },
+
+
+
+  {
+    "id": "duo-chess",
+    "title": "Chess (2P)",
+    "icon": "♟️",
+    "desc": "Local two-player turn-based board challenge.",
+    "category": "duo",
+    "url": "shenanigans/duo/chess.html"
+  },
+  {
+    "id": "8ball",
+    "title": "8 Ball Pool",
+    "icon": "🎱",
+    "desc": "Sub-stepped physics, accurate rail bounce & aim guides.",
+    "category": "duo",
+    "url": "shenanigans/duo/8ball.html"
+  },
+  {
+    "id": "checkers",
+    "title": "Checkers",
+    "icon": "🏁",
+    "desc": "Jump pieces, claim kings, and control the board.",
+    "category": "duo",
+    "url": "shenanigans/duo/checkers.html"
+  },
+  {
+    "id": "pong",
+    "title": "Pong / Air Hockey",
+    "icon": "🏓",
+    "desc": "Fast retro paddle action with momentum ball curves.",
+    "category": "duo",
+    "url": "shenanigans/duo/pong.html"
+  },
+  {
+    "id": "connect-four",
+    "title": "Connect 4",
+    "icon": "🔴",
+    "desc": "Drop discs and connect 4 in a row horizontally or vertically.",
+    "category": "duo",
+    "url": "shenanigans/duo/connect-four.html"
+  },
+  {
+    "id": "tictactoe",
+    "title": "Tic-Tac-Toe",
+    "icon": "❌",
+    "desc": "Classic 3-in-a-row quick-fire match.",
+    "category": "duo",
+    "url": "shenanigans/duo/tictactoe.html"
+  },
+  {
+    "id": "duo-tetris",
+    "title": "Duo Tetris",
+    "icon": "⚔️",
+    "desc": "Simultaneous battle (WASD vs Arrows) with garbage attacks.",
+    "category": "duo",
+    "url": "shenanigans/duo/tetris.html"
+  },
+  {
+    "id": "tank",
+    "title": "Tank Combat",
+    "icon": "💥",
+    "desc": "Two-player tactical duel with ricochet shells & bunkers.",
+    "category": "duo",
+    "url": "shenanigans/duo/tank.html"
+  },
+  {
+    "id": "bomberman",
+    "title": "Bomberman",
+    "icon": "💣",
+    "desc": "Multi-bomb placement, powerups & sudden death arenas.",
+    "category": "duo",
+    "url": "shenanigans/duo/bomberman.html"
+  },
+  {
+    "id": "tron",
+    "title": "TRON Light Cycles",
+    "icon": "🏍️",
+    "desc": "High-speed light trail traps with turbo boost bursts.",
+    "category": "duo",
+    "url": "shenanigans/duo/tron.html"
+  },
+  {
+    "id": "hangman",
+    "title": "Hangman",
+    "icon": "🐒",
+    "desc": "Classic word deduction party game.",
+    "category": "duo",
+    "url": "shenanigans/duo/hangman.html"
+  }
+]

@@ -2,111 +2,441 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>OWS - Home</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OWS - Game Hub</title>
   <link rel="stylesheet" href="style.css">
-  
+
   <style>
-    /* Specific styles for the game selection grid */
+    html {
+      scroll-padding-top: 80px;
+      scroll-behavior: smooth;
+    }
+
     .directory-wrapper {
       display: flex;
       flex-direction: column;
       align-items: center;
       width: 100%;
       height: 100%;
-      padding-top: 40px;
+      max-width: 1100px;
+      padding: 30px 20px 80px 20px;
     }
 
+    /* Hero & Filter Controls */
+    .hub-header {
+      text-align: center;
+      margin-bottom: 25px;
+      width: 100%;
+    }
+
+    .hub-header h1 {
+      font-size: clamp(2rem, 5vw, 3rem);
+      margin-bottom: 10px;
+      letter-spacing: -0.02em;
+    }
+
+    .hub-header p {
+      color: var(--text-muted);
+      font-size: 1.1rem;
+    }
+
+    .hub-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+      margin: 20px 0 35px 0;
+    }
+
+    .search-input-wrap {
+      position: relative;
+      flex: 1 1 260px;
+      max-width: 420px;
+    }
+
+    .search-input-wrap input {
+      width: 100%;
+      padding: 10px 16px 10px 38px;
+      border-radius: 8px;
+      border: 1px solid #555;
+      background: var(--bg-panel);
+      color: var(--text-main);
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .search-input-wrap input:focus {
+      border-color: var(--primary-color);
+      box-shadow: 0 0 0 3px rgba(0, 122, 204, 0.3);
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 1rem;
+      pointer-events: none;
+      opacity: 0.6;
+    }
+
+    /* Category Pill Filter Buttons */
+    .filter-pills {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .filter-btn {
+      padding: 8px 18px;
+      background: var(--bg-component);
+      color: var(--text-muted);
+      border: 1px solid #444;
+      border-radius: 20px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .filter-btn:hover {
+      background: #3e3e3e;
+      color: var(--text-main);
+    }
+
+    .filter-btn.active {
+      background: var(--primary-color);
+      border-color: #00a8ff;
+      color: #fff;
+      box-shadow: 0 0 12px rgba(0, 122, 204, 0.4);
+    }
+
+    /* Category Section Headers */
+    .section-block {
+      width: 100%;
+      margin-bottom: 35px;
+    }
+
+    .category-title-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid var(--bg-component);
+    }
+
+    .category-title-bar h2 {
+      font-size: 1.5rem;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .category-count {
+      background: var(--bg-component);
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      padding: 3px 8px;
+      border-radius: 12px;
+      font-weight: normal;
+    }
+
+    /* Card Grid & Cards */
     .directory-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 25px;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 20px;
       width: 100%;
-      max-width: 900px;
-      margin-top: 30px;
-      padding: 20px;
     }
 
     .game-card {
+      position: relative;
       background: var(--bg-panel);
       border: 2px solid var(--bg-component);
       border-radius: 12px;
-      padding: 40px 20px;
+      padding: 26px 18px 20px 18px;
       text-align: center;
       text-decoration: none;
       color: var(--text-main);
       font-weight: bold;
-      font-size: 1.5em;
+      font-size: 1.25rem;
       transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
       box-shadow: var(--shadow-subtle);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 180px;
     }
 
-.game-card p{
-	      font-size: .5em;
-	color: grey;
-
-}
-
     .game-card:hover {
-      transform: translateY(-8px);
+      transform: translateY(-6px);
       box-shadow: var(--shadow-main);
       border-color: var(--primary-color);
       background: var(--bg-component);
     }
 
     .card-icon {
-      font-size: 2.5em;
-      margin-bottom: 15px;
-      display: block;
+      font-size: 2.8rem;
+      margin-bottom: 12px;
+      line-height: 1;
     }
 
-footer {
-	color: grey
-}
+    .card-title {
+      font-size: 1.2rem;
+      margin-bottom: 6px;
+      color: var(--text-main);
+    }
+
+    .game-card p {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      font-weight: normal;
+      margin: 0;
+      line-height: 1.3;
+    }
+
+    /* Badge Tag (Solo / Duo) */
+    .card-badge {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      font-size: 0.68rem;
+      padding: 2px 7px;
+      border-radius: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-weight: 700;
+    }
+
+    .badge-solo {
+      background: rgba(52, 152, 219, 0.2);
+      color: #3498db;
+      border: 1px solid rgba(52, 152, 219, 0.4);
+    }
+
+    .badge-duo {
+      background: rgba(230, 126, 34, 0.2);
+      color: #e67e22;
+      border: 1px solid rgba(230, 126, 34, 0.4);
+    }
+
+    .no-results {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 50px 20px;
+      color: var(--text-muted);
+      font-size: 1.1rem;
+    }
+
+    footer {
+      color: var(--text-muted);
+      padding: 60px 0 30px 0;
+      text-align: center;
+      font-size: 0.9rem;
+    }
   </style>
 </head>
 <body>
-  <script src="nav.js"></script>
+
+  <!-- Navigation injected via shared script -->
+  <script src="/nav.js" defer></script>
   <div id="nav-placeholder"></div>
+
   <div class="directory-wrapper">
-        <div style="text-align: center;">
-            <h1 style="font-size: 3em; color: var(--primary-color);">"Choose your battleground"</h1>
-            <p style="color: var(--text-muted); font-size: 1.2em;">~ OS1 Charles</p>
+
+    <header class="hub-header">
+      <h1>OWS Game Arcade</h1>
+      <p>Select a title to play solo or battle head-to-head in duo mode</p>
+
+      <!-- Filter Controls: Search & Category Filter Pills -->
+      <div class="hub-controls">
+        <div class="search-input-wrap">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="gameSearch" placeholder="Search games (e.g. Tetris, Chess, 8-Ball)...">
         </div>
 
-        <!-- The Grid of Games -->
-        <div class="directory-grid">
-            <a href="chess.html" class="game-card">
-                <span class="card-icon">♞</span>
-                Chess
-		<p>OS1 Delaney currently undefeated</p>
-            </a>
-            <a href="checkers.html" class="game-card">
-                <span class="card-icon">▀▄</span>
-                Checkers
-		<p>Broke Chess</p>
-            </a>
-            <a href="pong.html" class="game-card">
-                <span class="card-icon">🏓</span>
-                Pong
-		<p>BING BONGG</p>
-            </a>
-            <a href="connect-four.html" class="game-card">
-                <span class="card-icon">🔴</span>
-                Connect 4
-		<p>4 in a row</p>
-            </a>
-            <a href="tictactoe.html" class="game-card">
-                <span class="card-icon">❌</span>
-                Tic-Tac-Toe
-		<p>3 in a row</p>
-            </a>
-            <a href="emoji.html" class="game-card">
-                <span class="card-icon">🤔</span>
-                Emoji Guess
-		<p>Guess emoji word thing</p>
-            </a>
+        <div class="filter-pills" role="tablist">
+          <button class="filter-btn active" data-filter="all">All Games</button>
+          <button class="filter-btn" data-filter="solo">👤 Solo Only</button>
+          <button class="filter-btn" data-filter="duo">👥 Duo Only</button>
         </div>
-    </div>
-	<footer>made by david m grinager</footer>
+      </div>
+    </header>
+
+    <!-- Dynamic Game Hub Container (populated via fetch / JSON) -->
+    <main id="portalContent" style="width: 100%;"></main>
+
+    <footer>made by d grin</footer>
+  </div>
+
+  <script>
+    /* ==========================================================
+       GAMES REGISTRY LOADER
+       Attempts to fetch('shenanigans.json') first. If running offline
+       or if the fetch fails, it falls back to DEFAULT_GAMES.
+       ========================================================== */
+    const DEFAULT_GAMES = [
+      // Solo Games
+      { id: "2048", title: "2048", icon: "🔢", desc: "Join numbers to hit the 2048 tile.", category: "solo", url: "shenanigans/solo/2048.html" },
+      { id: "blackjack", title: "Blackjack", icon: "🃏", desc: "Hit, stand, double down & split against dealer 17.", category: "solo", url: "shenanigans/solo/blackjack.html" },
+      { id: "snake", title: "Snake", icon: "🐍", desc: "Munch apples, grab golden gems, and avoid crashing.", category: "solo", url: "shenanigans/solo/snake.html" },
+      { id: "solo-chess", title: "Chess (AI)", icon: "♟️", desc: "Play classic chess against tactical engine AI.", category: "solo", url: "shenanigans/solo/chess.html" },
+      { id: "solo-tetris", title: "Solo Tetris", icon: "🧩", desc: "Classic marathon stacking with SRS kicks & ghost piece.", category: "solo", url: "shenanigans/solo/tetris.html" },
+      { id: "dog-dig", title: "Dog Dig", icon: "🐶", desc: "Carve tunnels underground, unearth bones & eat biscuits.", category: "solo", url: "shenanigans/solo/dogdig.html" },
+
+      // Duo Games
+      { id: "duo-chess", title: "Chess (2P)", icon: "♟️", desc: "Local two-player turn-based board challenge.", category: "duo", url: "shenanigans/duo/chess.html" },
+      { id: "8ball", title: "8 Ball Pool", icon: "🎱", desc: "Sub-stepped physics, accurate rail bounce & aim guides.", category: "duo", url: "shenanigans/duo/8ball.html" },
+      { id: "checkers", title: "Checkers", icon: "🏁", desc: "Jump pieces, claim kings, and control the board.", category: "duo", url: "shenanigans/duo/checkers.html" },
+      { id: "pong", title: "Pong / Air Hockey", icon: "🏓", desc: "Fast retro paddle action with momentum ball curves.", category: "duo", url: "shenanigans/duo/pong.html" },
+      { id: "connect-four", title: "Connect 4", icon: "🔴", desc: "Drop discs and connect 4 in a row horizontally or vertically.", category: "duo", url: "shenanigans/duo/connect-four.html" },
+      { id: "tictactoe", title: "Tic-Tac-Toe", icon: "❌", desc: "Classic 3-in-a-row quick-fire match.", category: "duo", url: "shenanigans/duo/tictactoe.html" },
+      { id: "duo-tetris", title: "Duo Tetris", icon: "⚔️", desc: "Simultaneous battle (WASD vs Arrows) with garbage attacks.", category: "duo", url: "shenanigans/duo/tetris.html" },
+      { id: "tank", title: "Tank Combat", icon: "💥", desc: "Two-player tactical duel with ricochet shells & bunkers.", category: "duo", url: "shenanigans/duo/tank.html" },
+      { id: "bomberman", title: "Bomberman", icon: "💣", desc: "Multi-bomb placement, powerups & sudden death arenas.", category: "duo", url: "shenanigans/duo/bomberman.html" },
+      { id: "tron", title: "TRON Light Cycles", icon: "🏍️", desc: "High-speed light trail traps with turbo boost bursts.", category: "duo", url: "shenanigans/duo/tron.html" },
+      { id: "space-invaders", title: "Space Invaders", icon: "👾", desc: "Defend Earth together or send hazard bombs in versus dogfights.", category: "duo", url: "shenanigans/duo/spaceinvaders.html" },
+      { id: "bubble-bobble", title: "Bubble Bobble", icon: "🫧", desc: "Trap monsters in bubbles, pop them, and grab bonus fruits.", category: "duo", url: "shenanigans/duo/bubblebobble.html" },
+      { id: "hangman", title: "Hangman", icon: "🐒", desc: "Classic word deduction party game.", category: "duo", url: "hangman.html" }
+    ];
+
+    let gamesData = [];
+    let currentFilter = 'all';
+    let searchQuery = '';
+
+    const portalContent = document.getElementById('portalContent');
+    const searchInput = document.getElementById('gameSearch');
+    const filterButtons = document.querySelectorAll('.filter-btn');
+
+    async function loadGames() {
+      try {
+        const response = await fetch('shenanigans.json');
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+        gamesData = await response.json();
+      } catch (err) {
+        console.warn('Could not fetch shenanigans.json, using fallback list:', err);
+        gamesData = DEFAULT_GAMES;
+      }
+      renderPortal();
+    }
+
+    function createGameCard(game) {
+      const card = document.createElement('a');
+      card.href = game.url;
+      card.className = 'game-card';
+
+      const badge = document.createElement('span');
+      badge.className = `card-badge ${game.category === 'solo' ? 'badge-solo' : 'badge-duo'}`;
+      badge.textContent = game.category === 'solo' ? '1P Solo' : '2P Duo';
+
+      const icon = document.createElement('span');
+      icon.className = 'card-icon';
+      icon.textContent = game.icon;
+
+      const title = document.createElement('span');
+      title.className = 'card-title';
+      title.textContent = game.title;
+
+      const desc = document.createElement('p');
+      desc.textContent = game.desc;
+
+      card.appendChild(badge);
+      card.appendChild(icon);
+      card.appendChild(title);
+      card.appendChild(desc);
+
+      return card;
+    }
+
+    function renderPortal() {
+      portalContent.innerHTML = '';
+
+      const query = searchQuery.trim().toLowerCase();
+
+      // Filter items
+      const filtered = gamesData.filter(game => {
+        const matchesCategory = currentFilter === 'all' || game.category === currentFilter;
+        const matchesSearch = !query || 
+          game.title.toLowerCase().includes(query) || 
+          game.desc.toLowerCase().includes(query);
+        return matchesCategory && matchesSearch;
+      });
+
+      if (filtered.length === 0) {
+        portalContent.innerHTML = `
+          <div class="no-results">
+            <span style="font-size:2.5rem; display:block; margin-bottom:10px;">🔍</span>
+            No games found matching "<strong>${escapeHtml(searchQuery)}</strong>".
+          </div>
+        `;
+        return;
+      }
+
+      // Group into sections if showing "all" and no search query active
+      if (currentFilter === 'all' && !query) {
+        const soloGames = filtered.filter(g => g.category === 'solo');
+        const duoGames = filtered.filter(g => g.category === 'duo');
+
+        if (soloGames.length > 0) renderSection('👤 Solo Shenanigans', soloGames);
+        if (duoGames.length > 0) renderSection('👥 Duo Shenanigans', duoGames);
+      } else {
+        // Flat filtered view
+        const label = currentFilter === 'solo' ? '👤 Solo Shenanigans' : (currentFilter === 'duo' ? '👥 Duo Shenanigans' : '🎮 Search Results');
+        renderSection(label, filtered);
+      }
+    }
+
+    function renderSection(sectionTitle, gamesList) {
+      const section = document.createElement('section');
+      section.className = 'section-block';
+
+      const bar = document.createElement('div');
+      bar.className = 'category-title-bar';
+      bar.innerHTML = `
+        <h2>${sectionTitle} <span class="category-count">${gamesList.length}</span></h2>
+      `;
+
+      const grid = document.createElement('div');
+      grid.className = 'directory-grid';
+
+      gamesList.forEach(game => grid.appendChild(createGameCard(game)));
+
+      section.appendChild(bar);
+      section.appendChild(grid);
+      portalContent.appendChild(section);
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // Filter pill button handlers
+    filterButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        filterButtons.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFilter = btn.dataset.filter;
+        renderPortal();
+      });
+    });
+
+    // Real-time search handler
+    searchInput.addEventListener('input', (e) => {
+      searchQuery = e.target.value;
+      renderPortal();
+    });
+
+    // Initial Load
+    loadGames();
+  </script>
 </body>
 </html>
