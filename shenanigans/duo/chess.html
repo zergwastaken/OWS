@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>OWS - Chess</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="/style.css">
 
   <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
   <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
@@ -244,6 +244,7 @@
       align-items: center;
       gap: 4px;
     }
+
     .sound-toggle-btn:hover {
       color: var(--text-main, #ffffff);
     }
@@ -251,7 +252,7 @@
 </head>
 <body>
 
-  <script src="nav.js"></script>
+  <script src="/nav.js" defer></script>
   <div id="nav-placeholder"></div>
 
   <!-- Centered Modal for Online Turn Sharing -->
@@ -343,43 +344,12 @@
           <select id="aiMode">
             <option value="online" selected>Online Two Players (Link Sharing)</option>
             <option value="local">Local Two Players (Same Device)</option>
-            <option value="elo">Elo AI</option>
           </select>
         </div>
 
-        <!-- Board Auto-Flip for 2-Player Mode -->
         <div id="autoFlipSetting" style="display:flex; justify-content:space-between; width:100%; align-items:center; margin-top:10px;">
           <label for="autoFlip">Flip board each turn:</label>
           <input type="checkbox" id="autoFlip" style="cursor:pointer; width:18px; height:18px;">
-        </div>
-
-        <div id="colorSettings" style="display:flex; justify-content:space-between; width:100%; align-items:center; margin-top:10px;">
-          <label for="playerColor">You Play:</label>
-          <select id="playerColor">
-            <option value="w" selected>White</option>
-            <option value="b">Black</option>
-          </select>
-        </div>
-
-        <div id="aiEloSettings" style="width:100%; margin-top:12px; display:none;">
-          <label for="aiElo" style="display:block; margin-bottom:6px;">
-            AI Elo:
-            <strong id="aiEloDisplay">1200</strong>
-          </label>
-
-          <input
-            type="range"
-            id="aiElo"
-            min="100"
-            max="3000"
-            value="1200"
-            step="25"
-            style="width:100%;"
-          >
-
-          <div id="aiRankLabel" style="font-size:0.85rem; margin-top:5px;">
-            Club Player
-          </div>
         </div>
       </div>
 
@@ -433,9 +403,6 @@
   </div>
 
   <script>
-    // ==========================================
-    // GLOBAL VARIABLES & STATE
-    // ==========================================
     var board = null;
     var game = new Chess();
     var $status = $('#status');
@@ -448,16 +415,6 @@
     var lastClockUpdate = null;
 
     var sourceSquare = null;
-
-    var aiThinking = false;
-    var aiMoveTimeout = null;
-    var lastAIEngineDepth = null;
-    var lastAIEngineName = null;
-
-    var stockfishWorker = null;
-    var stockfishReady = false;
-    var stockfishFailed = false;
-    var currentWorkerCallback = null;
 
     var whiteSquareHighlight = '#a9a9a9';
     var blackSquareHighlight = '#696969';
@@ -476,9 +433,6 @@
     };
     var startingPieceCounts = { p: 8, n: 2, b: 2, r: 2, q: 1 };
 
-    // ==========================================
-    // SYNTHETIC AUDIO (ZERO-ASSET SOUND ENGINE)
-    // ==========================================
     function getAudioContext() {
       if (!audioCtx) {
         var AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -522,7 +476,6 @@
           osc.start(now);
           osc.stop(now + 0.18);
         } else {
-          // Standard Move
           osc.type = 'sine';
           osc.frequency.setValueAtTime(400, now);
           osc.frequency.exponentialRampToValueAtTime(200, now + 0.08);
@@ -532,33 +485,20 @@
           osc.stop(now + 0.08);
         }
       } catch (e) {
-        // Audio policy or context failure fallback
       }
     }
 
-    // ==========================================
-    // ORIENTATION SYNC
-    // ==========================================
     function syncBoardOrientation() {
       if (!board) return;
 
-      var mode = $('#aiMode').val();
-
-      if (mode === 'elo') {
-        board.orientation(getPlayerColor() === 'b' ? 'black' : 'white');
+      var autoFlip = $('#autoFlip').is(':checked');
+      if (autoFlip) {
+        board.orientation(game.turn() === 'b' ? 'black' : 'white');
       } else {
-        var autoFlip = $('#autoFlip').is(':checked');
-        if (autoFlip) {
-          board.orientation(game.turn() === 'b' ? 'black' : 'white');
-        } else {
-          board.orientation('white');
-        }
+        board.orientation('white');
       }
     }
 
-    // ==========================================
-    // STATE PERSISTENCE (URL & LOCAL STORAGE)
-    // ==========================================
     function getSerializedState() {
       return {
         pgn: game.pgn(),
@@ -568,8 +508,6 @@
         wm: parseInt($('#whiteMins').val(), 10) || 0,
         bm: parseInt($('#blackMins').val(), 10) || 0,
         mode: $('#aiMode').val(),
-        color: $('#playerColor').val(),
-        elo: getSelectedElo(),
         autoflip: $('#autoFlip').is(':checked') ? 1 : 0,
         waiting: isWaitingForOpponent ? 1 : 0,
         active: gameActive && !game.game_over()
@@ -594,11 +532,7 @@
         params.set('wm', state.wm);
         params.set('bm', state.bm);
         params.set('mode', state.mode);
-        params.set('color', state.color);
         params.set('autoflip', state.autoflip);
-        if (state.mode === 'elo') {
-          params.set('elo', state.elo);
-        }
 
         var newUrl = window.location.pathname + '?' + params.toString();
         window.history.replaceState({ path: newUrl }, '', newUrl);
@@ -623,7 +557,6 @@
       var fromURL = false;
       var urlParams = new URLSearchParams(window.location.search);
 
-      // Check if URL actually contains game data
       if (urlParams.has('fen') || urlParams.has('pgn')) {
         fromURL = true;
         var modeParam = urlParams.get('mode') || 'online';
@@ -637,15 +570,11 @@
           wm: parseInt(urlParams.get('wm'), 10),
           bm: parseInt(urlParams.get('bm'), 10),
           mode: modeParam,
-          color: urlParams.get('color') || 'w',
-          elo: parseInt(urlParams.get('elo'), 10) || 1200,
           autoflip: urlParams.get('autoflip') === '1',
           waiting: 0
         };
       }
 
-      // If user navigated directly to bare chess.html (no query params),
-      // do not auto-restore a previous waiting lock modal so they can play freely.
       if (!fromURL) {
         $('#turnShareOverlay').hide();
         isWaitingForOpponent = false;
@@ -659,8 +588,6 @@
       if (!isNaN(state.wm)) $('#whiteMins').val(state.wm);
       if (!isNaN(state.bm)) $('#blackMins').val(state.bm);
       if (state.mode) $('#aiMode').val(state.mode);
-      if (state.color) $('#playerColor').val(state.color);
-      if (state.elo) $('#aiElo').val(state.elo);
       if (typeof state.autoflip !== 'undefined') {
         $('#autoFlip').prop('checked', !!state.autoflip);
       }
@@ -686,7 +613,6 @@
       board.position(game.fen(), false);
       syncBoardOrientation();
 
-      updateEloDisplay();
       updateStatus();
       updateTimerUI();
       updateMaterialTracker();
@@ -698,624 +624,15 @@
       if (game.history().length > 0 && !game.game_over()) {
         gameActive = true;
         startTimers();
-
-        if (isAITurn()) {
-          scheduleAIMove();
-        }
       }
 
       return true;
-    }
-
-    // ==========================================
-    // ELO AND PLAYER COLOR SETTINGS
-    // ==========================================
-    function clamp(value, minimum, maximum) {
-      return Math.max(minimum, Math.min(maximum, value));
-    }
-
-    function getSelectedElo() {
-      var elo = parseInt($('#aiElo').val(), 10) || 1200;
-      return clamp(elo, 100, 3000);
-    }
-
-    function getPlayerColor() {
-      return $('#playerColor').val() === 'b' ? 'b' : 'w';
-    }
-
-    function getAIColor() {
-      return getPlayerColor() === 'w' ? 'b' : 'w';
-    }
-
-    function getColorName(color) {
-      return color === 'w' ? 'White' : 'Black';
-    }
-
-    function getPlayerColorName() {
-      return getColorName(getPlayerColor());
-    }
-
-    function getAIColorName() {
-      return getColorName(getAIColor());
-    }
-
-    function getEloRankLabel(elo) {
-      if (elo < 400) return 'Beginner';
-      if (elo < 700) return 'Novice';
-      if (elo < 1000) return 'Developing Player';
-      if (elo < 1400) return 'Club Player';
-      if (elo < 1800) return 'Advanced Club Player';
-      if (elo < 2000) return 'Expert';
-      if (elo < 2200) return 'Candidate Master';
-      if (elo < 2300) return 'FIDE Master';
-      if (elo < 2400) return 'International Master';
-      if (elo < 2500) return 'Grandmaster Candidate';
-      return 'Grandmaster';
-    }
-
-    function isAIEnabled() {
-      return $('#aiMode').val() === 'elo';
     }
 
     function isOnlineMode() {
       return $('#aiMode').val() === 'online';
     }
 
-    function isAITurn() {
-      return isAIEnabled() && game.turn() === getAIColor();
-    }
-
-    function updateEloDisplay() {
-      var mode = $('#aiMode').val();
-      var aiEnabled = (mode === 'elo');
-      var elo = getSelectedElo();
-
-      $('#aiEloSettings').toggle(aiEnabled);
-      $('#colorSettings').toggle(aiEnabled);
-      $('#autoFlipSetting').toggle(!aiEnabled);
-
-      $('#aiEloDisplay').text(elo);
-      $('#aiRankLabel').text(getEloRankLabel(elo) + ' — ' + elo + ' Elo');
-    }
-
-    function getSkillLevelFromElo(elo) {
-      var skill = 0;
-      var depth = 1;
-
-      if (elo >= 2500) { skill = 20; depth = 15; }
-      else if (elo >= 2200) { skill = 18; depth = 10; }
-      else if (elo >= 2000) { skill = 15; depth = 8; }
-      else if (elo >= 1800) { skill = 12; depth = 6; }
-      else if (elo >= 1600) { skill = 10; depth = 5; }
-      else if (elo >= 1400) { skill = 8; depth = 4; }
-      else if (elo >= 1200) { skill = 6; depth = 3; }
-      else if (elo >= 1000) { skill = 4; depth = 2; }
-      else if (elo >= 800) { skill = 2; depth = 2; }
-      else if (elo >= 600) { skill = 1; depth = 1; }
-      else { skill = 0; depth = 0; }
-
-      return { skill: skill, depth: depth };
-    }
-
-    function getAIConfig() {
-      var elo = getSelectedElo();
-      var skillSettings = getSkillLevelFromElo(elo);
-
-      return {
-        elo: elo,
-        stockfishSkill: skillSettings.skill,
-        stockfishDepth: skillSettings.depth,
-        localDepth: Math.max(1, Math.min(4, Math.floor(elo / 500))),
-        mistakeRate: clamp((2500 - elo) / 2500, 0.01, 0.95),
-        maxThinkingTime: clamp(elo / 3, 100, 1000),
-        canUseStockfish: stockfishReady
-      };
-    }
-
-    // ==========================================
-    // STOCKFISH WEB WORKER
-    // ==========================================
-    function initStockfishWorker() {
-      if (stockfishWorker || stockfishFailed) {
-        return;
-      }
-
-      var cdnUrl = 'https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js';
-
-      fetch(cdnUrl)
-        .then(function(response) {
-          if (!response.ok) {
-            throw new Error('Failed to load Stockfish.');
-          }
-          return response.text();
-        })
-        .then(function(scriptText) {
-          var blob = new Blob([scriptText], {
-            type: 'application/javascript'
-          });
-
-          var workerUrl = URL.createObjectURL(blob);
-          stockfishWorker = new Worker(workerUrl);
-
-          stockfishWorker.onmessage = function(event) {
-            var line = typeof event.data === 'string' ? event.data : '';
-
-            if (line === 'uciok') {
-              stockfishReady = true;
-              updateEloDisplay();
-              return;
-            }
-
-            var depthMatch = line.match(/\bdepth\s+(\d+)/);
-
-            if (depthMatch && aiThinking && isAITurn()) {
-              lastAIEngineDepth = depthMatch[1];
-              lastAIEngineName = 'Stockfish';
-
-              $status.html(
-                getAIColorName() +
-                ' AI thinking... Stockfish depth ' +
-                depthMatch[1] +
-                ' (' +
-                getSelectedElo() +
-                ' Elo)'
-              );
-            }
-
-            if (line.indexOf('bestmove') === 0) {
-              var parts = line.split(' ');
-              var moveStr = parts[1];
-
-              if (
-                currentWorkerCallback &&
-                moveStr &&
-                moveStr.length >= 4 &&
-                moveStr !== '(none)'
-              ) {
-                var callback = currentWorkerCallback;
-                currentWorkerCallback = null;
-
-                callback({
-                  from: moveStr.substring(0, 2),
-                  to: moveStr.substring(2, 4),
-                  promotion: moveStr.length > 4 ? moveStr.substring(4, 5) : 'q',
-                  depth: lastAIEngineDepth || '?',
-                  engine: 'Stockfish'
-                });
-              }
-            }
-          };
-
-          stockfishWorker.onerror = function() {
-            stockfishFailed = true;
-            stockfishReady = false;
-            updateEloDisplay();
-          };
-
-          stockfishWorker.postMessage('uci');
-        })
-        .catch(function() {
-          stockfishFailed = true;
-          stockfishReady = false;
-          updateEloDisplay();
-        });
-    }
-
-    initStockfishWorker();
-
-    function stopAI() {
-      aiThinking = false;
-      currentWorkerCallback = null;
-
-      if (aiMoveTimeout) {
-        clearTimeout(aiMoveTimeout);
-        aiMoveTimeout = null;
-      }
-
-      if (stockfishWorker && stockfishReady) {
-        stockfishWorker.postMessage('stop');
-      }
-    }
-
-    function pauseGameForAIError(message) {
-      aiThinking = false;
-      gameActive = false;
-      lastClockUpdate = null;
-
-      stopAI();
-
-      if (timerInterval) {
-        clearInterval(timerInterval);
-        timerInterval = null;
-      }
-
-      $('.timer').removeClass('active-timer');
-      $status.text(getAIColorName() + ' AI error: ' + message);
-
-      updateTimerUI();
-      updateMaterialTracker();
-      saveGameState();
-    }
-
-    function validatePositionForAI(fen) {
-      var fenValidation = game.validate_fen(fen);
-
-      if (!fenValidation.valid) {
-        return {
-          valid: false,
-          error: fenValidation.error
-        };
-      }
-
-      return { valid: true };
-    }
-
-    // ==========================================
-    // AI MOVE ROUTER
-    // ==========================================
-    function scheduleAIMove() {
-      if (!isAITurn() || game.game_over() || !gameActive || isWaitingForOpponent) {
-        return;
-      }
-
-      stopAI();
-      aiThinking = true;
-
-      $status.html(
-        getAIColorName() +
-        ' AI is thinking... (' +
-        getSelectedElo() +
-        ' Elo)'
-      );
-
-      updateTimerUI();
-
-      var config = getAIConfig();
-
-      aiMoveTimeout = setTimeout(function() {
-        requestAIMove(config);
-      }, 150);
-    }
-
-    function requestAIMove(config) {
-      if (!isAITurn() || !gameActive || game.game_over() || isWaitingForOpponent) {
-        aiThinking = false;
-        return;
-      }
-
-      aiMoveTimeout = null;
-
-      var fen = game.fen();
-      var validation = validatePositionForAI(fen);
-
-      if (!validation.valid) {
-        pauseGameForAIError('Invalid board position. ' + validation.error);
-        return;
-      }
-
-      if (config.canUseStockfish) {
-        requestStockfishMove(fen, config);
-        return;
-      }
-
-      runFallbackLocalAI(config);
-    }
-
-    function requestStockfishMove(fen, config) {
-      lastAIEngineDepth = '?';
-      lastAIEngineName = 'Stockfish';
-
-      currentWorkerCallback = function(moveObj) {
-        if (!aiThinking || !gameActive || !isAITurn()) {
-          return;
-        }
-
-        applyAIMove(moveObj);
-      };
-
-      stockfishWorker.postMessage('stop');
-      stockfishWorker.postMessage('setoption name Skill Level value ' + config.stockfishSkill);
-      stockfishWorker.postMessage('position fen ' + fen);
-      stockfishWorker.postMessage('go depth ' + config.stockfishDepth);
-    }
-
-    // ==========================================
-    // LOCAL ELO APPROXIMATION ENGINE (FALLBACK ONLY)
-    // ==========================================
-    var pstPawn = [
-      [0,   0,   0,   0,   0,   0,   0,   0],
-      [50, 50, 50, 50, 50, 50, 50, 50],
-      [10, 10, 20, 30, 30, 20, 10, 10],
-      [5,   5, 10, 25, 25, 10,   5,   5],
-      [0,   0,   0, 20, 20,   0,   0,   0],
-      [5,  -5, -10,  0,   0, -10,  -5,  5],
-      [5,  10,  10,-20, -20,  10,  10,  5],
-      [0,   0,   0,   0,   0,   0,   0,   0]
-    ];
-
-    var pstKnight = [
-      [-50,-40,-30,-30,-30,-30,-40,-50],
-      [-40,-20,  0,  0,  0,  0,-20,-40],
-      [-30,  0, 10, 15, 15, 10,  0,-30],
-      [-30,  5, 15, 20, 20, 15,  5,-30],
-      [-30,  0, 15, 20, 20, 15,  0,-30],
-      [-30,  5, 10, 15, 15, 10,  5,-30],
-      [-40,-20,  0,  5,  5,  0,-20,-40],
-      [-50,-40,-30,-30,-30,-30,-40,-50]
-    ];
-
-    function evaluateBoardLocal() {
-      var boardState = game.board();
-      var totalEvaluation = 0;
-
-      var weights = {
-        p: 100,
-        n: 320,
-        b: 330,
-        r: 500,
-        q: 900,
-        k: 20000
-      };
-
-      for (var row = 0; row < 8; row++) {
-        for (var col = 0; col < 8; col++) {
-          var piece = boardState[row][col];
-
-          if (!piece) {
-            continue;
-          }
-
-          var value = weights[piece.type] || 0;
-          var rowIndex = piece.color === 'w' ? row : 7 - row;
-
-          if (piece.type === 'p') {
-            value += pstPawn[rowIndex][col];
-          }
-
-          if (piece.type === 'n') {
-            value += pstKnight[rowIndex][col];
-          }
-
-          totalEvaluation += piece.color === 'b' ? value : -value;
-        }
-      }
-
-      return getAIColor() === 'b' ? totalEvaluation : -totalEvaluation;
-    }
-
-    function minimax(depth, alpha, beta) {
-      if (depth === 0 || game.game_over()) {
-        return evaluateBoardLocal();
-      }
-
-      var moves = game.moves({ verbose: true });
-      var maximizing = game.turn() === getAIColor();
-
-      if (maximizing) {
-        var maximumEvaluation = -Infinity;
-
-        for (var i = 0; i < moves.length; i++) {
-          game.move(moves[i]);
-
-          var evaluation = minimax(
-            depth - 1,
-            alpha,
-            beta
-          );
-
-          game.undo();
-
-          maximumEvaluation = Math.max(maximumEvaluation, evaluation);
-          alpha = Math.max(alpha, evaluation);
-
-          if (beta <= alpha) {
-            break;
-          }
-        }
-
-        return maximumEvaluation;
-      }
-
-      var minimumEvaluation = Infinity;
-
-      for (var j = 0; j < moves.length; j++) {
-        game.move(moves[j]);
-
-        var minimizingEvaluation = minimax(
-          depth - 1,
-          alpha,
-          beta
-        );
-
-        game.undo();
-
-        minimumEvaluation = Math.min(minimumEvaluation, minimizingEvaluation);
-        beta = Math.min(beta, minimizingEvaluation);
-
-        if (beta <= alpha) {
-          break;
-        }
-      }
-
-      return minimumEvaluation;
-    }
-
-    function chooseMoveFromCandidates(scoredMoves, config) {
-      if (scoredMoves.length === 0) {
-        return null;
-      }
-
-      scoredMoves.sort(function(a, b) {
-        return b.score - a.score;
-      });
-
-      var maximumCandidateIndex = Math.floor(
-        config.mistakeRate * (scoredMoves.length - 1)
-      );
-
-      var candidateCount = clamp(
-        maximumCandidateIndex + 1,
-        1,
-        scoredMoves.length
-      );
-
-      var candidates = scoredMoves.slice(0, candidateCount);
-      var weightedChoices = [];
-      var weightTotal = 0;
-
-      for (var i = 0; i < candidates.length; i++) {
-        var rankWeight = candidates.length - i;
-        var strengthMultiplier = 1 + (
-          (1 - config.mistakeRate) *
-          (candidates.length - i) *
-          2
-        );
-
-        var weight = rankWeight * strengthMultiplier;
-
-        weightedChoices.push(weight);
-        weightTotal += weight;
-      }
-
-      var randomChoice = Math.random() * weightTotal;
-
-      for (var j = 0; j < candidates.length; j++) {
-        randomChoice -= weightedChoices[j];
-
-        if (randomChoice <= 0) {
-          return candidates[j].move;
-        }
-      }
-
-      return candidates[0].move;
-    }
-
-    function computeLocalAIMove(config) {
-      var moves = game.moves({ verbose: true });
-
-      if (moves.length === 0) {
-        return null;
-      }
-
-      if (config.elo <= 250 && Math.random() < 0.75) {
-        var randomMove = moves[Math.floor(Math.random() * moves.length)];
-
-        return {
-          from: randomMove.from,
-          to: randomMove.to,
-          promotion: randomMove.promotion || 'q',
-          depth: 'random',
-          engine: 'Local Elo AI'
-        };
-      }
-
-      var scoredMoves = [];
-
-      for (var i = 0; i < moves.length; i++) {
-        game.move(moves[i]);
-
-        var score = minimax(
-          Math.max(0, config.localDepth - 1),
-          -Infinity,
-          Infinity
-        );
-
-        game.undo();
-
-        scoredMoves.push({
-          move: moves[i],
-          score: score
-        });
-      }
-
-      var selectedMove = chooseMoveFromCandidates(scoredMoves, config);
-
-      if (!selectedMove) {
-        return null;
-      }
-
-      return {
-        from: selectedMove.from,
-        to: selectedMove.to,
-        promotion: selectedMove.promotion || 'q',
-        depth: config.localDepth,
-        engine: 'Local Elo AI'
-      };
-    }
-
-    function runFallbackLocalAI(config) {
-      if (!aiThinking || !gameActive || !isAITurn() || isWaitingForOpponent) {
-        return;
-      }
-
-      var fallbackMove = computeLocalAIMove(config);
-
-      if (!fallbackMove) {
-        pauseGameForAIError('No legal moves available.');
-        return;
-      }
-
-      setTimeout(function() {
-        if (!aiThinking || !gameActive || !isAITurn() || isWaitingForOpponent) {
-          return;
-        }
-
-        lastAIEngineDepth = fallbackMove.depth;
-        lastAIEngineName = fallbackMove.engine;
-
-        applyAIMove(fallbackMove);
-      }, Math.min(500, config.maxThinkingTime));
-    }
-
-    function applyAIMove(move) {
-      syncActiveClock();
-
-      if (!gameActive || game.game_over() || !isAITurn()) {
-        aiThinking = false;
-        updateStatus();
-        return;
-      }
-
-      var appliedMove = game.move({
-        from: move.from,
-        to: move.to,
-        promotion: move.promotion || 'q'
-      });
-
-      if (appliedMove === null) {
-        pauseGameForAIError(
-          'The AI returned an illegal move: ' +
-          move.from +
-          ' to ' +
-          move.to
-        );
-        return;
-      }
-
-      lastClockUpdate = Date.now();
-      board.position(game.fen(), false);
-
-      aiThinking = false;
-
-      // Audio feedback
-      if (game.in_check()) {
-        playSound('check');
-      } else if (appliedMove.captured) {
-        playSound('capture');
-      } else {
-        playSound('move');
-      }
-
-      resetSelection();
-      syncBoardOrientation();
-      updateStatus();
-      renderCheckHighlight();
-      saveGameState();
-    }
-
-    // ==========================================
-    // MATERIAL TRACKER
-    // ==========================================
     function getCurrentPieceCounts(color) {
       var counts = { p: 0, n: 0, b: 0, r: 0, q: 0 };
       var boardState = game.board();
@@ -1406,17 +723,12 @@
       if (materialDifference > 0) {
         $('#materialStatus').text('White ahead by ' + materialDifference);
       } else if (materialDifference < 0) {
-        $('#materialStatus').text(
-          'Black ahead by ' + Math.abs(materialDifference)
-        );
+        $('#materialStatus').text('Black ahead by ' + Math.abs(materialDifference));
       } else {
         $('#materialStatus').text('Even material');
       }
     }
 
-    // ==========================================
-    // CLOCKS AND STATUS
-    // ==========================================
     function formatTime(seconds) {
       if (seconds <= 0) {
         return '0:00';
@@ -1426,9 +738,7 @@
       var minutes = Math.floor(displaySeconds / 60);
       var secondsRemaining = displaySeconds % 60;
 
-      return minutes + ':' +
-        (secondsRemaining < 10 ? '0' : '') +
-        secondsRemaining;
+      return minutes + ':' + (secondsRemaining < 10 ? '0' : '') + secondsRemaining;
     }
 
     function updateTimerUI() {
@@ -1476,7 +786,6 @@
 
       if (game.turn() === 'w' && whiteMinutes > 0) {
         whiteTimeLeft -= elapsedSeconds;
-
         if (whiteTimeLeft <= 0) {
           whiteTimeLeft = 0;
           timeoutLoss('White');
@@ -1486,7 +795,6 @@
 
       if (game.turn() === 'b' && blackMinutes > 0) {
         blackTimeLeft -= elapsedSeconds;
-
         if (blackTimeLeft <= 0) {
           blackTimeLeft = 0;
           timeoutLoss('Black');
@@ -1526,7 +834,6 @@
 
     function timeoutLoss(color) {
       gameActive = false;
-      stopAI();
 
       if (timerInterval) {
         clearInterval(timerInterval);
@@ -1550,41 +857,11 @@
       if (game.in_checkmate()) {
         statusHTML = 'Checkmate! ' + moveColor + ' lost.';
         gameActive = false;
-        stopAI();
       } else if (game.in_draw()) {
         statusHTML = 'Game over, draw.';
         gameActive = false;
-        stopAI();
-      } else if (aiThinking && isAITurn()) {
-        statusHTML =
-          getAIColorName() +
-          ' AI is thinking... (' +
-          getSelectedElo() +
-          ' Elo)';
-      } else if (
-        isAIEnabled() &&
-        game.turn() === getPlayerColor() &&
-        lastAIEngineDepth !== null
-      ) {
-        statusHTML =
-          getPlayerColorName() +
-          ' to move — ' +
-          getAIColorName() +
-          ' AI: ' +
-          getSelectedElo() +
-          ' Elo (' +
-          (lastAIEngineName || 'AI') +
-          ', depth ' +
-          lastAIEngineDepth +
-          ')';
       } else {
-        if (isAIEnabled() && isAITurn()) {
-          statusHTML =
-            getAIColorName() +
-            ' AI to move (' +
-            getSelectedElo() +
-            ' Elo)';
-        } else if (isOnlineMode()) {
+        if (isOnlineMode()) {
           if (isWaitingForOpponent) {
             statusHTML = 'Move sent! Waiting for ' + moveColor + "'s link...";
           } else {
@@ -1604,9 +881,6 @@
       updateMaterialTracker();
     }
 
-    // ==========================================
-    // BOARD HIGHLIGHTS (CHECK & SELECTION)
-    // ==========================================
     function removeHighlights() {
       $('#myBoard .square-55d63').css('background', '');
       $('#myBoard .square-55d63').removeClass('square-in-check');
@@ -1669,7 +943,7 @@
     }
 
     function handleSquareClick(square) {
-      if (game.game_over() || aiThinking || isAITurn() || isWaitingForOpponent) {
+      if (game.game_over() || isWaitingForOpponent) {
         return;
       }
 
@@ -1739,14 +1013,10 @@
         showPersistentWaitingModal();
         return;
       }
-
-      if (!game.game_over() && isAITurn()) {
-        scheduleAIMove();
-      }
     }
 
     function onMouseoverSquare(square) {
-      if (sourceSquare !== null || aiThinking || isAITurn() || isWaitingForOpponent) {
+      if (sourceSquare !== null || isWaitingForOpponent) {
         return;
       }
 
@@ -1767,7 +1037,7 @@
     }
 
     function onMouseoutSquare() {
-      if (sourceSquare !== null || aiThinking || isAITurn() || isWaitingForOpponent) {
+      if (sourceSquare !== null || isWaitingForOpponent) {
         return;
       }
 
@@ -1775,9 +1045,6 @@
       renderCheckHighlight();
     }
 
-    // ==========================================
-    // ONLINE TURN SHARING MODAL & CLIPBOARD
-    // ==========================================
     function showPersistentWaitingModal() {
       isWaitingForOpponent = true;
       pauseTimersForWaiting();
@@ -1848,11 +1115,7 @@
       }, 1500);
     }
 
-    // ==========================================
-    // BUTTON CONTROLS
-    // ==========================================
     function undoMove() {
-      stopAI();
       isWaitingForOpponent = false;
       $('#turnShareOverlay').fadeOut(150);
 
@@ -1860,22 +1123,9 @@
         return;
       }
 
-      var movesToUndo = 1;
-
-      if (
-        isAIEnabled() &&
-        game.turn() === getPlayerColor() &&
-        game.history().length >= 2
-      ) {
-        movesToUndo = 2;
-      }
-
-      for (var i = 0; i < movesToUndo; i++) {
-        var undoneMove = game.undo();
-
-        if (!undoneMove) {
-          break;
-        }
+      var undoneMove = game.undo();
+      if (!undoneMove) {
+        return;
       }
 
       board.position(game.fen(), false);
@@ -1901,7 +1151,6 @@
     }
 
     function resetGame() {
-      stopAI();
       isWaitingForOpponent = false;
       $('#turnShareOverlay').fadeOut(150);
 
@@ -1910,9 +1159,6 @@
 
       whiteTimeLeft = whiteMinutes * 60;
       blackTimeLeft = blackMinutes * 60;
-
-      lastAIEngineDepth = null;
-      lastAIEngineName = null;
 
       game.reset();
       board.start(false);
@@ -1930,34 +1176,20 @@
 
       clearSavedState();
       resetSelection();
-      updateEloDisplay();
       updateStatus();
       updateTimerUI();
-
-      if (isAIEnabled() && getAIColor() === 'w') {
-        gameActive = true;
-        startTimers();
-        updateStatus();
-        scheduleAIMove();
-      }
     }
 
-    // ==========================================
-    // INITIALIZATION & EVENT LISTENERS
-    // ==========================================
     var config = {
       draggable: false,
       position: 'start',
-
       appearSpeed: 0,
       moveSpeed: 0,
       snapbackSpeed: 0,
       snapSpeed: 0,
       trashSpeed: 0,
-
       onMouseoutSquare: onMouseoutSquare,
       onMouseoverSquare: onMouseoverSquare,
-
       pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png'
     };
 
@@ -1972,7 +1204,6 @@
     $('#undoBtn').on('click', undoMove);
     $('#copyLinkBtn').on('click', copyGameLink);
 
-    // Cancel match button from inside modal
     $('#modalCancelGameBtn').on('click', function() {
       if (confirm('Cancel this match and start a new game?')) {
         resetGame();
@@ -2006,14 +1237,12 @@
       $(this).select();
     });
 
-    // Toggle Audio Effects
     $('#soundToggle').on('click', function() {
       soundEnabled = !soundEnabled;
       $('#soundIcon').text(soundEnabled ? '🔊' : '🔇');
       $('#soundStatus').text(soundEnabled ? 'SFX On' : 'SFX Off');
     });
 
-    // Keyboard Shortcuts (Ctrl+Z to Undo, Esc to deselect)
     $(document).on('keydown', function(e) {
       if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
         e.preventDefault();
@@ -2021,11 +1250,6 @@
       } else if (e.key === 'Escape') {
         resetSelection();
       }
-    });
-
-    $('#aiElo').on('input change', function() {
-      updateEloDisplay();
-      saveGameState();
     });
 
     $('#autoFlip').on('change', function() {
@@ -2037,11 +1261,6 @@
       resetGame();
     });
 
-    $('#playerColor').on('change', function() {
-      resetGame();
-    });
-
-    // Debounced Resize Observer
     var resizeTimer = null;
     $(window).on('resize', function() {
       if (resizeTimer) clearTimeout(resizeTimer);
@@ -2051,10 +1270,8 @@
       }, 100);
     });
 
-    // Check for saved state in URL
     var restored = loadSavedState();
     if (!restored) {
-      updateEloDisplay();
       resetGame();
     }
   </script>
