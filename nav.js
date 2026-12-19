@@ -24,7 +24,7 @@ document.addEventListener("DOMContentLoaded", () => {
         <header class="directory-tabs" style="display: flex;">
           <h1>OnWatchShenanigans</h1>
           <div>  
-            <a href="index.html">🏠 Home</a>
+            <a href="/OWS/index.html">🏠 Home</a>
             <a href="mailto:davidgrinager@gmail.com?subject=Shenanigan Suggestion&body=Shenanigan Title: %0D%0A %0D%0AHow do you play this shenanigan?:">
               🤔 Suggest A Shenanigan
             </a>
